@@ -224,8 +224,10 @@ NTP 校时或手动修改系统时间会导致 `time.time()` 跳变甚至倒流�
 
 ## 9. 来源、许可与贡献说明
 
-- 初始基线包含 M1 阶段的 `procfs` 解析、`doctor`、`top` 及初始单元测试，仓库提交历史完整保留各阶段演进记录。
-- 轮转采集、长连接 SQLite WAL、Winsorized CUSUM、五条归因规则、五项受控教学实验、离线交互面板、测试基准与文档由团队结合 AI 辅助完成，所有核心逻辑、实测数据与安全边界均经实机复核与自动化验证。
-- 第三方静态资源：Apache ECharts 5.6.0（Apache-2.0，随包附 `web/ECHARTS-LICENSE.txt` 与 `web/ECHARTS-NOTICE.txt`）。
-- 参考内核文档：[procfs](https://docs.kernel.org/filesystems/proc.html) · [schedstat](https://docs.kernel.org/scheduler/sched-stats.html) · [PSI](https://docs.kernel.org/accounting/psi.html) · [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) · [systemd.scope](https://www.freedesktop.org/software/systemd/man/latest/systemd.scope.html)。
-- 许可协议：源代码采用 Apache-2.0，项目文档采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)。
+- **团队核心设计与主体工作**：本项目由参赛队员独立完成选题立项、系统分层架构设计、Linux 内核指标（procfs/PSI/schedstat/cgroup v2）口径定义、Winsorized CUSUM 与五条归因规则方案设计、openEuler 24.03 LTS KVM 实机环境搭建与控制器委派配置、五项教学实验实测验证及全部代码/性能数据的审查与定稿；仓库提交历史完整保留自 M1 初始采集器基线以来的各阶段真实演进。
+- **AI 编程工具辅助范围声明**：开发过程中仅将 AI 编码工具作为辅助手段，用于局部样板代码补全、重构建议、单元测试用例补充与文档文字润色；所有系统架构决策、核心算法取舍、安全边界核验与最终交付内容均由参赛队员主导确认并承担全部责任。
+- **第三方开源组件与授权**：
+  - Apache ECharts 5.6.0（离线前端绘图，Apache-2.0 协议，随分发包附完整 [ECHARTS-LICENSE.txt](../web/ECHARTS-LICENSE.txt) 与 [ECHARTS-NOTICE.txt](../web/ECHARTS-NOTICE.txt)，来源：[apache/echarts@5.6.0](https://github.com/apache/echarts/tree/5.6.0)）；
+  - FastAPI（MIT）、Uvicorn（BSD-3-Clause）作为运行期安装依赖获取，未将上游源码复制进本仓库。
+- **参考内核文档**：[procfs](https://docs.kernel.org/filesystems/proc.html) · [schedstat](https://docs.kernel.org/scheduler/sched-stats.html) · [PSI](https://docs.kernel.org/accounting/psi.html) · [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) · [systemd.scope](https://www.freedesktop.org/software/systemd/man/latest/systemd.scope.html)。
+- **本项目开源协议**：源代码采用 **Apache-2.0** 协议（见 [LICENSE](../LICENSE)），项目文档采用 **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)** 协议。
