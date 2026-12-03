@@ -57,8 +57,15 @@ jobs:
           python-version: "3.10"
       - name: 准备独立的 systemd 用户会话
         run: |
+          cat /sys/fs/cgroup/cgroup.controllers
+          sudo mkdir -p /run/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=memory pids io\n' | sudo tee /run/systemd/system/user@.service.d/oscope.conf >/dev/null
+          sudo systemctl daemon-reload
           sudo loginctl enable-linger "$(id -un)"
-          sudo systemctl start "user@$(id -u).service"
+          sudo systemctl start "user@$(id -u).service" || {
+            sudo journalctl -u "user@$(id -u).service" --no-pager -n 35
+            exit 1
+          }
       - name: 验证三项 cgroup v2 实验
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
