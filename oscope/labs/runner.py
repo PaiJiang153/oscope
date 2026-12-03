@@ -18,8 +18,9 @@ from uuid import uuid4
 from ..attributor.evidence import Alarm, Evidence
 from ..attributor.report import markdown
 from ..collector.cgroup import current_group
-from ..collector.procfs import parse_stat
+from ..collector.procfs import parse_stat, read_text
 from ..collector.psi import parse_pressure
+from ..collector.system import parse_numbers
 from ..detector.engine import LabObservation
 from ..store.db import Store
 
@@ -45,6 +46,7 @@ class Active:
     limit: int
     identity: tuple[int, int] | None = None
     group: Path | None = None
+    first_write: tuple[float, int] | None = None
 
 
 def locate_device(path: Path) -> str:
@@ -86,19 +88,21 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
         quota, period = map(int, cpu_limit.read_text().split())
         if quota <= 0 or period <= 0 or quota > period // 2:
             raise LabError("CPUQuota 未生效")
+    io_limit = None
     if name == "io_jitter":
         # systemd 可能将分区路径归一到父设备，核对 scope 实际限速。
         try:
-            limits = (group / "io.max").read_text().split()
+            io_limit = (group / "io.max").read_text().strip()
         except FileNotFoundError as exc:
             raise LabError("当前 systemd 用户会话没有可用的 io.max 控制器") from exc
         if not any(value.startswith("wbps=") and value[5:].isdigit() and 0 < int(value[5:]) <= IO_BPS
-                   for value in limits):
+                   for value in io_limit.split()):
             raise LabError("io.max 写入限速未生效")
     proc = parse_stat(Path("/proc/self/stat").read_text())
     pids_baseline = group_count(group, "pids.events", "max")
     data = {"pid": proc.pid, "start_ticks": proc.start_ticks, "group": group_name,
-            "pids_baseline": pids_baseline, "cpu_quota": cpu_limit.is_file(), "wall": time.time()}
+            "pids_baseline": pids_baseline, "cpu_quota": cpu_limit.is_file(), "wall": time.time(),
+            "io_limit": io_limit}
     path = directory / "worker.tmp"
     path.write_text(json.dumps(data), encoding="utf-8")
     path.replace(directory / "worker.json")
@@ -180,6 +184,8 @@ class Labs:
                 active.result.update(status="running", cgroup=data["group"], pid=data["pid"],
                                      worker_wall=data["wall"], pids_baseline=data["pids_baseline"],
                                      cpu_quota=data["cpu_quota"])
+                if data["io_limit"]:
+                    active.result["io_observation"] = {"io_max": data["io_limit"]}
                 self.store.save_lab(active.result)
             if active.process.poll() is not None:
                 self._finish("finished" if active.process.returncode == 0 else "failed")
@@ -199,6 +205,18 @@ class Labs:
                     pressure = Evidence(str(group / "io.pressure"), "some.avg10", value.avg10, "%", 10)
             except OSError:
                 pass
+            io = active.result.get("io_observation")
+            if io is not None:
+                io_path = f"/proc/{active.identity[0]}/io"
+                writes = parse_numbers(read_text(Path(io_path)) or "").get("write_bytes")
+                if writes is not None:
+                    if active.first_write is None:
+                        active.first_write = (age, writes)
+                    started, first = active.first_write
+                    io["writes"] = asdict(Evidence(io_path, "write_bytes", writes, "B", age - started, first))
+                if pressure is not None and pressure.value >= io.get("peak_psi", 0):
+                    io["peak_psi"] = pressure.value
+                    io["psi_path"] = pressure.path
             baseline = active.result.get("pids_baseline")
             if active.result["name"] == "fork_bomb" and baseline is not None:
                 count = group_count(group, "pids.events", "max")

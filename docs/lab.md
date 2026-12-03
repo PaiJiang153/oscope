@@ -11,6 +11,12 @@ python -m oscope lab io_jitter --output io.md
 
 也可在面板的「教学实验」中启动。CLI 实验复用运行中的监控服务。若用 `--port` 修改服务端口，同样传给 `lab`。I/O 实验需要普通用户可写的本地块设备目录。默认使用系统临时目录，若挂载为 tmpfs 可在启动服务时使用 `--lab-dir "$PWD"` 指向本地磁盘目录。
 
+### openEuler 24.03 LTS 云镜像
+
+实际验收使用官方 x86_64 云镜像。该镜像默认挂载 cgroup v1，内核 PSI 默认关闭。验收虚拟机在 GRUB 启动参数中添加 `systemd.unified_cgroup_hierarchy=1 psi=1`，重启后用 `doctor` 核对两个接口。普通采样可以在原始镜像的能力范围内运行。
+
+云镜像若无法启动 systemd 用户会话，可先检查 `systemctl status "user@$(id -u).service"` 的日志。验收虚拟机的用户管理器缺少 `XDG_RUNTIME_DIR`，为该服务设置了 `Environment=XDG_RUNTIME_DIR=/run/user/%i`。I/O 实验还需要用户管理器获准使用 `io` 控制器。Ubuntu 桌面会话可直接从 `doctor` 和 `systemctl --user status` 开始检查。
+
 | 实验 | 操作与观察 | 核对字段 |
 | --- | --- | --- |
 | 匿名内存增长 | 逐块分配并触页，观察私有匿名内存趋势。上限 80 MiB 数据，持续约 42 秒 | /proc/PID/smaps_rollup 的 Anonymous |

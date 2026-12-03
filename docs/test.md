@@ -43,3 +43,5 @@ python -m scripts.bench_overhead --seconds 60 --node-exporter-pid 123 --netdata-
 | 双侧 CUSUM | 100% | 100% | 14 秒 | 1.2636% |
 
 该参数下 CUSUM 更早发现合成慢漂移，同时增加了正常序列上的误报。上述数字衡量统计检测信号。两条真实内核实验的诊断延迟在本页单独记录。 [检测对比 CSV](measurements/detectors.csv)
+
+将固定阈值和归因规则应用到同一条公开匿名内存实录，以首个带实验标签的样本为起点。64 MiB 固定阈值在约 27 秒触发，96 MiB 阈值在记录结束前未触发。趋势规则在约 25 秒产出含 Anonymous 起点、终点、斜率和时间窗的诊断。样本为单次实验且故障前没有完整的进程基线，该组对照无法估算实机误报率。 [内存实录](../demo/mem_leak.jsonl)

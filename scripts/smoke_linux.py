@@ -35,6 +35,8 @@ def wait_for(port: int, path: str, ready, seconds: int) -> dict | list:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--labs", action="store_true")
+    parser.add_argument("--lab-name", choices=("mem_leak", "fork_bomb", "io_jitter"),
+                        help="只验收指定实验")
     parser.add_argument("--allow-io-unavailable", action="store_true",
                         help="验收没有 I/O 控制器时能否安全拒绝实验")
     parser.add_argument("--lab-dir", type=Path, default=Path.cwd())
@@ -54,27 +56,33 @@ def main() -> None:
             assert request(port, "processes?sort=cpu&limit=5")
             output = {"platform": platform.platform(), "release": platform.freedesktop_os_release(),
                       "health": health, "labs": {}}
-            if args.labs:
-                for name in ("mem_leak", "fork_bomb", "io_jitter"):
+            names = (args.lab_name,) if args.lab_name else ("mem_leak", "fork_bomb", "io_jitter") if args.labs else ()
+            if names:
+                for name in names:
                     lab_id = request(port, f"labs/{name}/start", "POST")["id"]
                     lab = wait_for(port, f"labs/{lab_id}", lambda data: data.get("ended"), 65)
                     output["labs"][name] = lab
                     print(name, lab["status"], (lab.get("alarm") or {}).get("type"), lab.get("note"), flush=True)
                     (args.output / f"{name}.md").write_text(lab["report"], encoding="utf-8")
             (args.output / "smoke.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
-            if args.labs:
+            if names:
                 expected = {"mem_leak": "memory_leak", "fork_bomb": "pids_limit"}
                 for name, kind in expected.items():
+                    if name not in names:
+                        continue
                     lab = output["labs"][name]
                     assert lab["status"] == "finished", (name, lab)
                     assert (lab.get("alarm") or {}).get("type") == kind, (name, lab)
                     assert lab["alarm"]["evidence"]
-                assert output["labs"]["mem_leak"]["delay_s"] < 60
+                if "mem_leak" in names:
+                    assert output["labs"]["mem_leak"]["delay_s"] < 60
+            if "io_jitter" in names:
                 io = output["labs"]["io_jitter"]
                 if args.allow_io_unavailable and io["status"] == "failed":
                     assert "没有可用的 io.max 控制器" in io["note"], io
                 else:
                     assert io["status"] == "finished", io
+                    assert "wbps=" in io["io_observation"]["io_max"]
         finally:
             process.terminate()
             process.wait(timeout=20)
