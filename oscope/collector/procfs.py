@@ -3,9 +3,21 @@ import logging
 import os
 from dataclasses import replace
 from pathlib import Path
+
 from .model import ProcSample
 
 LOG = logging.getLogger(__name__)
+
+
+def _page_kib() -> int:
+    try:
+        return max(1, int(os.sysconf("SC_PAGESIZE")) // 1024)
+    except (AttributeError, OSError, ValueError):
+        return 4
+
+
+PAGE_KIB = _page_kib()
+
 
 def read_text(path: Path) -> str | None:
     try:
@@ -14,16 +26,31 @@ def read_text(path: Path) -> str | None:
         LOG.debug("读取失败 %s: %s", path, exc)
         return None
 
-def parse_stat(raw: str) -> ProcSample:
-    """comm 可以包含空格、右括号和换行；字段索引按 stat ABI。"""
+
+def _read_str(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def parse_stat(raw: str, page_kib: int = PAGE_KIB) -> ProcSample:
+    """comm 可以包含空格、右括号和换行；字段索引按 stat ABI（第 24 列为 RSS 页数）。"""
     left, right = raw.find("("), raw.rfind(")")
     if not 1 <= left < right:
         raise ValueError("stat 缺少 comm")
     fields = raw[right + 1:].split()
     if len(fields) < 20:
         raise ValueError("stat 字段不全")
+    rss_kib: int | None = None
+    if len(fields) >= 22 and fields[21].isascii() and fields[21].isdecimal():
+        pages = int(fields[21])
+        if pages > 0:
+            rss_kib = pages * page_kib
     return ProcSample(int(raw[:left]), raw[left + 1:right], fields[0], int(fields[1]),
-                      int(fields[19]), int(fields[11]) + int(fields[12]))
+                      int(fields[19]), int(fields[11]) + int(fields[12]), rss_kib=rss_kib)
+
 
 def parse_rss(raw: str) -> int | None:
     idx = raw.find("VmRSS:")
@@ -78,6 +105,7 @@ def read_cmdline(root: Path, pid: int, limit: int = 240) -> str | None:
         return None
     return cleaned[:limit] + ("…" if len(cleaned) > limit else "")
 
+
 def parse_schedstat(raw: str) -> tuple[int, int] | None:
     fields = raw.split()
     if len(fields) < 3 or not all(x.isascii() and x.isdecimal() for x in fields[:3]):
@@ -85,30 +113,44 @@ def parse_schedstat(raw: str) -> tuple[int, int] | None:
     on_cpu, wait, slices = map(int, fields[:3])
     return (on_cpu, wait) if on_cpu or wait or slices else None
 
+
 def collect(root: Path) -> dict[int, ProcSample]:
+    """批量采集 procfs 进程快照：直接从 stat 第 24 列算 RSS，免去每轮读 status。"""
     out: dict[int, ProcSample] = {}
+    root_str = str(root)
     try:
-        with os.scandir(root) as entries:
+        with os.scandir(root_str) as entries:
             for entry in entries:
-                if not entry.name.isascii() or not entry.name.isdecimal():
+                name = entry.name
+                if not name.isascii() or not name.isdecimal():
                     continue
-                p = root / entry.name
-                raw = read_text(p / "stat")
+                base = f"{root_str}/{name}"
+                raw = _read_str(base + "/stat")
                 if raw is None:
                     continue
                 try:
                     baseline = parse_stat(raw)
                 except ValueError:
-                    LOG.debug("跳过无法解析的 %s", p)
+                    LOG.debug("跳过无法解析的 %s", base)
                     continue
-                sched = parse_schedstat(read_text(p / "schedstat") or "")
-                out[baseline.pid] = replace(baseline,
-                    rss_kib=parse_rss(read_text(p / "status") or ""),
+                rss_kib = baseline.rss_kib
+                # 若 stat 不含第 24 列（如精简测试样本），则回退读取 status。
+                if rss_kib is None and baseline.pid != 2 and baseline.ppid != 2:
+                    right = raw.rfind(")")
+                    if len(raw[right + 1:].split()) < 22:
+                        rss_kib = parse_rss(_read_str(base + "/status") or "")
+                sched_raw = _read_str(base + "/schedstat")
+                sched = parse_schedstat(sched_raw) if sched_raw else None
+                out[baseline.pid] = replace(
+                    baseline,
+                    rss_kib=rss_kib,
                     on_cpu_ns=sched[0] if sched else None,
-                    run_delay_ns=sched[1] if sched else None)
+                    run_delay_ns=sched[1] if sched else None,
+                )
     except OSError as exc:
         LOG.warning("无法遍历 procfs：%s", exc)
     return out
+
 
 def fd_count(root: Path, pid: int) -> int | None:
     try:
@@ -117,10 +159,12 @@ def fd_count(root: Path, pid: int) -> int | None:
     except OSError:
         return None
 
+
 def rate(current: int | None, previous: int | None, denominator: float) -> float | None:
     if current is None or previous is None or current < previous or denominator <= 0:
         return None
     return (current - previous) * 100 / denominator
+
 
 def utilization(current: ProcSample, previous: ProcSample | None,
                 elapsed_ns: int, hz: int | None) -> tuple[float | None, float | None]:

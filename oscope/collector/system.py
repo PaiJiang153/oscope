@@ -181,6 +181,16 @@ def is_kernel_thread(sample: ProcSample) -> bool:
     return sample.rss_kib is None and (sample.pid == 2 or sample.ppid == 2)
 
 
+def can_read_details(root: Path, pid: int, euid: int) -> bool:
+    """非 root 用户跳过其他用户进程的 smaps_rollup/io/fd 详采，避免大量必然 EACCES 的 syscall。"""
+    if euid == 0 or root != Path("/proc"):
+        return True
+    try:
+        return os.stat(f"/proc/{pid}").st_uid == euid
+    except OSError:
+        return False
+
+
 class Sampler:
     def __init__(self, root: Path, settings: Settings) -> None:
         self.root = root
@@ -190,6 +200,7 @@ class Sampler:
         self.previous_ts: float | None = None
         self.previous_process_time: float | None = None
         self.round = 0
+        self.euid = os.geteuid() if hasattr(os, "geteuid") else 0
         try:
             self.hz: int | None = max(1, int(os.sysconf("SC_CLK_TCK")))
         except (AttributeError, OSError, ValueError):
@@ -223,7 +234,11 @@ class Sampler:
                 source = "schedstat" if sched else "stat"
             detail = None
             identity = (pid, raw.start_ticks)
-            if identity in priority or (not is_kernel_thread(raw) and pid % period == slot):
+            if identity in priority or (
+                not is_kernel_thread(raw)
+                and pid % period == slot
+                and can_read_details(self.root, pid, self.euid)
+            ):
                 detail = read_details(self.root, raw)
             processes.append(Process(ts, raw, cpu_pct, delay, elapsed, detail, source))
         self_cpu = ((own_time - self.previous_process_time) / elapsed * 100

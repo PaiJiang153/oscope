@@ -26,7 +26,7 @@ def build_fake_proc(root: Path, user_procs: int = 200, kernel_threads: int = 200
         pid = 1000 + i
         p = root / str(pid)
         p.mkdir()
-        (p / "stat").write_text(f"{pid} (app_{i}) S 1 1 1 0 -1 0 0 0 0 0 120 45 0 0 20 0 1 0 100 0\n")
+        (p / "stat").write_text(f"{pid} (app_{i}) S 1 1 1 0 -1 0 0 0 0 0 120 45 0 0 20 0 1 0 100 16777216 4096\n")
         (p / "status").write_text(f"Name:\tapp_{i}\nThreads:\t2\nVmRSS:\t16384 kB\nVmSwap:\t0 kB\n")
         (p / "schedstat").write_text("500000000 1000000 120\n")
         (p / "smaps_rollup").write_text("Rss: 16384 kB\nPss: 12000 kB\nAnonymous: 8192 kB\nShared_Clean: 4096 kB\n")
@@ -36,7 +36,7 @@ def build_fake_proc(root: Path, user_procs: int = 200, kernel_threads: int = 200
         pid = 2000 + i
         p = root / str(pid)
         p.mkdir()
-        (p / "stat").write_text(f"{pid} (kworker/{i}) I 2 0 0 0 -1 0 0 0 0 0 5 15 0 0 20 0 1 0 10 0\n")
+        (p / "stat").write_text(f"{pid} (kworker/{i}) I 2 0 0 0 -1 0 0 0 0 0 5 15 0 0 20 0 1 0 10 0 0\n")
         (p / "status").write_text(f"Name:\tkworker/{i}\nThreads:\t1\n")
         (p / "schedstat").write_text("1000000 50000 10\n")
 

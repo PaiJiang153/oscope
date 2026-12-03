@@ -23,6 +23,10 @@ class CollectorTests(unittest.TestCase):
         sample = parse_stat(STAT)
         self.assertEqual((sample.pid, sample.comm, sample.state, sample.ppid, sample.cpu_ticks, sample.start_ticks),
                          (42, "a ) name", "S", 1, 30, 800))
+        # 验证第 24 列 RSS 页数直接换算为 KiB（免读 /proc/PID/status）
+        full_stat = STAT + " 256"
+        self.assertEqual(parse_stat(full_stat, page_kib=4).rss_kib, 1024)
+        self.assertIsNone(parse_stat(STAT + " 0", page_kib=4).rss_kib)
 
     def test_invalid_stat(self) -> None:
         with self.assertRaises(ValueError):
