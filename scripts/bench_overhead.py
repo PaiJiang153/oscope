@@ -1,6 +1,7 @@
 """按单核 CPU 百分比和进程树 RSS 对比监控组件。"""
 import argparse
 import csv
+import math
 import platform
 import subprocess
 import sys
@@ -58,18 +59,22 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=int, default=30)
     parser.add_argument("--port", type=int, default=18800)
+    parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--node-exporter-pid", type=int)
     parser.add_argument("--netdata-pid", type=int)
     parser.add_argument("--output", type=Path, default=Path("results/overhead.csv"))
     args = parser.parse_args()
     if args.seconds < 1:
         parser.error("seconds 必须为正数")
+    if not math.isfinite(args.interval) or not 0.05 <= args.interval <= 60:
+        parser.error("interval 必须在 0.05–60 秒")
     if platform.system() != "Linux":
         parser.error("实时开销测试需在 Linux 上运行")
     from urllib.request import urlopen
 
     with tempfile.TemporaryDirectory(prefix="oscope-bench-") as temp:
         process = subprocess.Popen([sys.executable, "-m", "oscope", "run", "--port", str(args.port),
+                                    "--interval", str(args.interval),
                                     "--db", str(Path(temp) / "bench.sqlite")])
         try:
             for _ in range(60):
@@ -88,6 +93,8 @@ def main() -> None:
                 if pid is not None and psutil.pid_exists(pid):
                     roots[name] = psutil.Process(pid)
             rows = measure(roots, args.seconds)
+            for row in rows:
+                row["oscope_interval_s"] = args.interval
             for name in ("node_exporter", "netdata"):
                 if name not in roots:
                     rows.append({"tool": name, "status": "not_run"})

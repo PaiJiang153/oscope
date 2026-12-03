@@ -1,0 +1,4 @@
+tool,kernel,duration_s,logical_cores,avg_cpu_pct_single_core,peak_rss_mib,status
+oscope,6.6.0-28.0.0.34.oe2403.x86_64,30.94,4,25.534,50.383,measured
+node_exporter,,,,,,not_run
+netdata,,,,,,not_run

@@ -10,9 +10,11 @@ python -m scripts.smoke_linux --labs --output results/labs
 make bench PYTHON=python
 ```
 
-Windows 本地测试覆盖采集文本解析、缺测与 PID 复用、告警证据和去重、归档及 HTTP 响应。Ubuntu 22.04 的运行环境、实际采样与实验记录由 Actions 生成。openEuler 运行结果需独立核对。 [验收记录](https://github.com/PaiJiang153/oscope/actions)
+Windows 本地测试覆盖采集文本解析、缺测与 PID 复用、告警证据和去重、归档及 HTTP 响应。Ubuntu 22.04 的运行环境、实际采样与实验记录由 Actions 生成。 [验收记录](https://github.com/PaiJiang153/oscope/actions)
 
 Ubuntu 22.04 实验实录中，匿名内存增长在 25.63 秒产出证据，进程数限额在 0.85 秒产出证据。该用户会话未下放 `io.max`，I/O 实验在写入前正确退出。 [原始实录](https://github.com/PaiJiang153/oscope/actions/runs/47076793478) · [降级验收](https://github.com/PaiJiang153/oscope/actions/runs/47077886014)
+
+openEuler 24.03 LTS x86_64 官方镜像在 QEMU 虚拟机中通过 16 项测试、`doctor`、`top` 和实时服务验收。启用 cgroup v2、PSI 及用户会话后，匿名内存增长在 25.85 秒产出证据，进程数限额在 0.22 秒产出证据，I/O 等待在复测中于 4.53 秒产出证据。I/O 报告核对了 2 MiB/s 的内核限额，组内 PSI some.avg10 峰值为 60.07%。 [虚拟机环境配置](lab.md#openeuler-2403-lts-云镜像) · [实验数据](measurements/)
 
 ## 开销与工具对比
 
@@ -31,6 +33,8 @@ python -m scripts.bench_overhead --seconds 60 --node-exporter-pid 123 --netdata-
 资源要求为平均 CPU < 5%、峰值 RSS < 80 MiB。代码导出的原始指标用于核算门槛。未启动对照进程时状态列显示 `not_run`。来源请参阅官方项目。 [node_exporter](https://github.com/prometheus/node_exporter) · [Netdata](https://github.com/netdata/netdata)
 
 同机运行 60.39 秒期间，OScope 平均单核 CPU 1.888%、峰值 RSS 49.672 MiB；node_exporter 为 4.339%、21.219 MiB；Netdata 为 1.076%、47.973 MiB。node_exporter 约每秒抓取一次。各组件的功能及工作量不同，数值对应本次运行条件。 [原始开销数据与版本](measurements/)
+
+openEuler QEMU 测试使用 TCG 软件模拟、4 个虚拟 CPU。默认 1 秒采样时平均单核 CPU 为 25.534%、峰值 RSS 为 50.383 MiB。采用 6 秒采样时为 7.544%、49.348 MiB。两次虚拟机测试的 CPU 均超过 5% 门槛，未取得 openEuler 物理机开销数据。 [1 秒测试 CSV](measurements/overhead-openeuler-1s.csv) · [6 秒测试 CSV](measurements/overhead-openeuler-6s.csv)
 
 ## 检测器对比
 

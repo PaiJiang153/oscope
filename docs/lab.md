@@ -15,7 +15,7 @@ python -m oscope lab io_jitter --output io.md
 
 实际验收使用官方 x86_64 云镜像。该镜像默认挂载 cgroup v1，内核 PSI 默认关闭。验收虚拟机在 GRUB 启动参数中添加 `systemd.unified_cgroup_hierarchy=1 psi=1`，重启后用 `doctor` 核对两个接口。普通采样可以在原始镜像的能力范围内运行。
 
-云镜像若无法启动 systemd 用户会话，可先检查 `systemctl status "user@$(id -u).service"` 的日志。验收虚拟机的用户管理器缺少 `XDG_RUNTIME_DIR`，为该服务设置了 `Environment=XDG_RUNTIME_DIR=/run/user/%i`。I/O 实验还需要用户管理器获准使用 `io` 控制器。Ubuntu 桌面会话可直接从 `doctor` 和 `systemctl --user status` 开始检查。
+云镜像若无法启动 systemd 用户会话，可先检查 `systemctl status "user@$(id -u).service"` 的日志。验收虚拟机为该服务设置了 `Environment=XDG_RUNTIME_DIR=/run/user/%i`、`Delegate=memory pids io` 与 `IOAccounting=yes`。SSH 会话手动设置 `XDG_RUNTIME_DIR=/run/user/$(id -u)`，以及 `DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus`。Ubuntu 桌面会话可直接从 `doctor` 和 `systemctl --user status` 开始检查。
 
 | 实验 | 操作与观察 | 核对字段 |
 | --- | --- | --- |

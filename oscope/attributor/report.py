@@ -11,7 +11,7 @@ def markdown(lab: dict[str, Any]) -> str:
         lines.append(f"- 运行时长：{lab['elapsed_s']:.1f} 秒")
     if io := lab.get("io_observation"):
         lines.extend(("", "## I/O 观测", "",
-                      f"- 内核确认的限额：`{lab['cgroup']}/io.max` · `{io['io_max']}`"))
+                      f"- 内核确认的限额：`/sys/fs/cgroup{lab['cgroup']}/io.max` · `{io['io_max']}`"))
         if writes := io.get("writes"):
             lines.append(f"- {writes['path']} 的 write_bytes 在 {writes['window_s']:.1f} 秒内"
                          f"从 {writes['start_value']} B 变为 {writes['value']} B。")
