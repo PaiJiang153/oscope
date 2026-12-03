@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS proc_sample (
     run_delay_pct REAL, state TEXT NOT NULL, PRIMARY KEY (session, ts, pid)
 );
 CREATE INDEX IF NOT EXISTS proc_sample_wall ON proc_sample(wall);
+CREATE INDEX IF NOT EXISTS proc_sample_session_ts ON proc_sample(session, ts);
 CREATE TABLE IF NOT EXISTS proc_minute (
     session TEXT NOT NULL, minute INTEGER NOT NULL, wall REAL NOT NULL,
     pid INTEGER NOT NULL, start_ticks INTEGER NOT NULL, comm TEXT NOT NULL,
@@ -18,6 +19,12 @@ CREATE TABLE IF NOT EXISTS proc_minute (
     peak_anon_kib INTEGER, peak_fd_count INTEGER, avg_run_delay_pct REAL,
     PRIMARY KEY (session, minute, pid, start_ticks)
 );
+CREATE TABLE IF NOT EXISTS signal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session TEXT NOT NULL, ts REAL NOT NULL, wall REAL NOT NULL,
+    algorithm TEXT NOT NULL, field TEXT NOT NULL, value REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS signal_session_ts ON signal(session, ts);
 CREATE TABLE IF NOT EXISTS alarm (
     id TEXT PRIMARY KEY, ts REAL NOT NULL, pid INTEGER, comm TEXT,
     type TEXT NOT NULL, severity TEXT NOT NULL, confidence REAL NOT NULL,

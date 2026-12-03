@@ -26,13 +26,57 @@ def parse_stat(raw: str) -> ProcSample:
                       int(fields[19]), int(fields[11]) + int(fields[12]))
 
 def parse_rss(raw: str) -> int | None:
-    for line in raw.splitlines():
-        key, _, value = line.partition(":")
-        if key == "VmRSS":
-            fields = value.split()
-            if len(fields) == 2 and fields[0].isdigit() and fields[1] == "kB":
-                return int(fields[0])
+    idx = raw.find("VmRSS:")
+    if idx == -1 or (idx > 0 and raw[idx - 1] != "\n"):
+        idx = raw.find("\nVmRSS:")
+        if idx == -1:
+            return None
+        idx += 1
+    end = raw.find("\n", idx)
+    line = raw[idx + 6:end if end != -1 else None]
+    fields = line.split()
+    if len(fields) == 2 and fields[0].isascii() and fields[0].isdecimal() and fields[1] == "kB":
+        return int(fields[0])
     return None
+
+
+def parse_status_extra(raw: str) -> dict[str, int]:
+    """提取 Threads 与 VmSwap 等可选进程状态字段。"""
+    out: dict[str, int] = {}
+    for key in ("Threads", "VmSwap"):
+        token = f"{key}:"
+        idx = raw.find(token)
+        if idx > 0 and raw[idx - 1] != "\n":
+            idx = raw.find("\n" + token)
+            if idx != -1:
+                idx += 1
+        if idx == -1:
+            continue
+        end = raw.find("\n", idx)
+        fields = raw[idx + len(token):end if end != -1 else None].split()
+        if fields and fields[0].isascii() and fields[0].isdecimal():
+            if key == "VmSwap" and (len(fields) != 2 or fields[1] != "kB"):
+                continue
+            out[key] = int(fields[0])
+    return out
+
+
+def read_cmdline(root: Path, pid: int, limit: int = 240) -> str | None:
+    """安全读取并清理 /proc/<pid>/cmdline，避免二进制和控制字符。"""
+    try:
+        raw = (root / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    parts = [piece.decode("utf-8", errors="replace") for piece in raw.split(b"\x00") if piece]
+    if not parts:
+        return None
+    text = " ".join(parts)
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in text).strip()
+    if not cleaned:
+        return None
+    return cleaned[:limit] + ("…" if len(cleaned) > limit else "")
 
 def parse_schedstat(raw: str) -> tuple[int, int] | None:
     fields = raw.split()

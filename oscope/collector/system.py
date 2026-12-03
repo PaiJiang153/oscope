@@ -2,11 +2,14 @@
 import logging
 import math
 import os
+import platform
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..config import Settings
+from .cgroup import controllers, current_group
 from .model import ProcSample
 from .procfs import collect, parse_stat, read_text, utilization
 from .psi import parse_pressure
@@ -149,6 +152,35 @@ def read_details(root: Path, sample: ProcSample) -> Details | None:
                    smaps.get("Shared_Clean"), io.get("read_bytes"), io.get("write_bytes"), fd)
 
 
+def detect_capabilities(proc: Path, cgroup: Path) -> dict[str, Any]:
+    """启动时探测一次内核与观测接口能力，供健康检查与面板展示。"""
+    os_name = f"{platform.system()} {platform.release()}"
+    try:
+        os_release = platform.freedesktop_os_release()
+        os_name = os_release.get("PRETTY_NAME") or os_release.get("NAME") or os_name
+    except (AttributeError, OSError):
+        pass
+    psi = {name: bool(parse_pressure(read_text(proc / "pressure" / name) or ""))
+           for name in ("cpu", "memory", "io")}
+    cg = controllers(cgroup)
+    return {
+        "os": os_name,
+        "kernel": platform.release(),
+        "psi": psi,
+        "cgroup_v2": cg is not None,
+        "controllers": list(cg) if cg is not None else [],
+        "cgroup_path": current_group(read_text(proc / "self/cgroup") or ""),
+        "schedstat": read_text(proc / "self/schedstat") is not None,
+        "smaps_rollup": read_text(proc / "self/smaps_rollup") is not None,
+        "io": read_text(proc / "self/io") is not None,
+    }
+
+
+def is_kernel_thread(sample: ProcSample) -> bool:
+    """内核线程没有用户态匿名页与 FD，跳过详采可显著降低 procfs 系统调用开销。"""
+    return sample.rss_kib is None and (sample.pid == 2 or sample.ppid == 2)
+
+
 class Sampler:
     def __init__(self, root: Path, settings: Settings) -> None:
         self.root = root
@@ -168,6 +200,7 @@ class Sampler:
         wall = time.time()
         own_time = time.process_time()
         elapsed = ts - self.previous_ts if self.previous_ts is not None else 0.0
+        elapsed_ns = round(elapsed * 1e9)
         cpu = cpu_times(read_text(self.root / "stat") or "")
         mem = parse_numbers(read_text(self.root / "meminfo") or "", "kB")
         load = load_averages(read_text(self.root / "loadavg") or "")
@@ -178,17 +211,19 @@ class Sampler:
                         *load, *(value.avg10 if value is not None else None for value in pressure))
         current = collect(self.root)
         processes = []
+        period = self.settings.detail_period
+        slot = self.round % period
         for pid, raw in current.items():
             prev = self.previous.get(pid)
-            cpu_pct, delay = utilization(raw, prev, round(elapsed * 1e9), self.hz)
+            cpu_pct, delay = utilization(raw, prev, elapsed_ns, self.hz)
             source = None
             if cpu_pct is not None and prev is not None:
                 sched = (raw.on_cpu_ns is not None and prev.on_cpu_ns is not None
                          and raw.on_cpu_ns >= prev.on_cpu_ns)
                 source = "schedstat" if sched else "stat"
             detail = None
-            if ((pid, raw.start_ticks) in priority
-                    or pid % self.settings.detail_period == self.round % self.settings.detail_period):
+            identity = (pid, raw.start_ticks)
+            if identity in priority or (not is_kernel_thread(raw) and pid % period == slot):
                 detail = read_details(self.root, raw)
             processes.append(Process(ts, raw, cpu_pct, delay, elapsed, detail, source))
         self_cpu = ((own_time - self.previous_process_time) / elapsed * 100
