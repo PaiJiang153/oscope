@@ -31,6 +31,7 @@ class Alarm:
     suggest: tuple[str, ...]
     scope: str = "live"
     snapshot: dict[str, Any] | None = None
+    verify_cmd: str = ""
 
     def __post_init__(self) -> None:
         if not self.evidence:
@@ -39,7 +40,8 @@ class Alarm:
 
 def make_alarm(system: Sample, kind: str, severity: str, confidence: float, conclusion: str,
                evidence: tuple[Evidence, ...], suggest: tuple[str, ...],
-               process: Process | None = None, scope: str = "live") -> Alarm:
+               process: Process | None = None, scope: str = "live",
+               verify_cmd: str = "") -> Alarm:
     return Alarm("a-" + uuid4().hex[:16], system.wall, process.raw.pid if process else None,
                  process.raw.comm if process else None, kind, severity, confidence,
-                 conclusion, evidence, suggest, scope)
+                 conclusion, evidence, suggest, scope, verify_cmd=verify_cmd)

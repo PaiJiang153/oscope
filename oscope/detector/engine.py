@@ -44,10 +44,10 @@ class Engine:
             if value is not None:
                 for algorithm, state in (("EWMA", detector), ("CUSUM", self.cusum[field])):
                     if state.update(value):
-                        self.signals.append({"algorithm": algorithm, "field": field, "value": value,
-                                             "wall": sample.wall})
+                        self.signals.append({"algorithm": algorithm, "field": field,
+                                             "value": round(value, 2), "ts": ts, "wall": sample.wall})
         alarms = []
-        global_alarm = rules.mem_pressure([], rules.Context(sample, baseline, cfg))
+        global_alarm = rules.mem_pressure(list(batch.processes), rules.Context(sample, baseline, cfg))
         if global_alarm:
             self._emit(alarms, global_alarm, None, ts)
         alive = set()
@@ -61,7 +61,7 @@ class Engine:
             lab_process = lab is not None and lab.identity == identity
             io_psi = lab.pressure if lab_process else None
             context = rules.Context(sample, baseline, cfg, lab_process, io_psi)
-            pending = [rules.cpu_starvation([current], context)]
+            pending = [rules.cpu_starvation(list(history), context)]
             if io_psi is not None or (sample.psi_io10 is not None and sample.psi_io10 > cfg.io_psi):
                 pending.append(rules.io_wait(list(history), context))
             if current.details:
@@ -74,13 +74,18 @@ class Engine:
                     memory_base = next((s for s in reversed(self.system) if s.ts <= ts - seconds), None)
                     memory_ctx = rules.Context(sample, memory_base, cfg, lab_process)
                     pending.append(rules.memory_leak(list(details), memory_ctx))
-                if details[0].ts <= ts - cfg.fd_window_s:
+                fd_seconds = cfg.lab_fd_window_s if lab_process else cfg.fd_window_s
+                if details[0].ts <= ts - fd_seconds:
                     pending.append(rules.fd_leak(list(details), context))
             if lab_process and lab.pids:
+                pids_path = lab.pids[0].path
                 pending.append(make_alarm(sample, "pids_limit", "warning", 0.99,
                                           "cgroup 的 pids.events.max 计数增加，任务创建触及本组上限。",
-                                          lab.pids, ("读取本实验分组的 pids.events 和 pids.max。",),
-                                          current, "lab"))
+                                          lab.pids,
+                                          ("读取本实验分组的 pids.events 和 pids.max。",
+                                           "检查子进程派生速率与回收逻辑，防止任务数打满。"),
+                                          current, "lab",
+                                          verify_cmd=f"cat {pids_path}"))
             weights = {"critical": 2, "warning": 1}
             candidates = [alarm for alarm in pending if alarm is not None]
             if candidates:

@@ -17,8 +17,11 @@ class Settings:
     memory_window_s: int = 600
     lab_memory_window_s: int = 25
     memory_slope_bpm: int = 1024 * 1024
+    memory_max_drawdown: float = 0.15
+    memory_min_non_decreasing: float = 0.6
     cache_fraction: float = 0.5
     fd_window_s: int = 60
+    lab_fd_window_s: int = 15
     fd_slope_per_min: float = 1.0
     fd_kind_ratio: float = 0.7
     io_psi: float = 20.0
@@ -28,14 +31,18 @@ class Settings:
     low_run_delay: float = 10.0
     cpu_wait: float = 30.0
     cpu_upper: float = 50.0
+    cpu_starvation_min_samples: int = 3
+    cpu_starvation_fraction: float = 0.6
     mem_psi: float = 30.0
+    mem_pressure_min_drop_kib: int = 1024
     ewma_alpha: float = 0.3
     robust_z: float = 4.0
     consecutive: int = 3
-    baseline_points: int = 30
+    baseline_points: int = 45
     mad_floor: float = 0.2
-    cusum_k: float = 0.5
-    cusum_h: float = 5.0
+    cusum_k: float = 0.75
+    cusum_h: float = 6.0
+    cusum_clip: float = 3.0
 
 
 DEFAULT = Settings()

@@ -1,4 +1,4 @@
-"""稳健基线上的双侧 CUSUM。"""
+"""稳健基线上的双侧限幅（Winsorized）CUSUM，兼顾慢漂灵敏度与抗单点毛刺。"""
 from statistics import median
 
 from ..config import Settings
@@ -21,7 +21,10 @@ class CUSUM:
                 self.center = median(self.values)
                 self.scale = max(cfg.mad_floor, 1.4826 * median(abs(v - self.center) for v in self.values))
             return False
-        deviation = (value - self.center) / self.scale
+        raw_dev = (value - self.center) / self.scale
+        # 限幅单步残差，避免孤立野点单次击穿阈值 h，同时保持对持续缓漂的累加灵敏度。
+        clip = cfg.cusum_clip
+        deviation = max(-clip, min(clip, raw_dev))
         self.up = max(0.0, self.up + deviation - cfg.cusum_k)
         self.down = max(0.0, self.down - deviation - cfg.cusum_k)
         if max(self.up, self.down) > cfg.cusum_h:
