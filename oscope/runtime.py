@@ -88,6 +88,7 @@ class Runtime:
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.batch: Batch | None = None
+        self.latest_fd: dict[tuple[int, int], int] = {}
         self.mode = mode
         self.interval = settings.interval
         self.signals: list[dict[str, str | float]] = []
@@ -104,6 +105,14 @@ class Runtime:
         self.store.record(batch, alarms)
         self.labs.correlate(alarms)
         with self.lock:
+            fd: dict[tuple[int, int], int] = {}
+            for item in batch.processes:
+                if item.details is not None:
+                    if item.details.fd is not None:
+                        fd[item.identity] = item.details.fd.total
+                elif item.identity in self.latest_fd:
+                    fd[item.identity] = self.latest_fd[item.identity]
+            self.latest_fd = fd
             self.batch = batch
             self.signals = list(self.engine.signals)
             self.last_tick = time.monotonic()
@@ -149,14 +158,14 @@ class Runtime:
     def processes(self, sort: str, limit: int) -> list[dict[str, Any]]:
         with self.lock:
             processes = self.batch.processes if self.batch else ()
+            fd = self.latest_fd
         values = {"cpu": lambda x: x.cpu_pct, "rss": lambda x: x.raw.rss_kib,
-                  "delay": lambda x: x.run_delay_pct,
-                  "fd": lambda x: x.details.fd.total if x.details and x.details.fd else None}
+                  "delay": lambda x: x.run_delay_pct, "fd": lambda x: fd.get(x.identity)}
         key = values[sort]
         ranked = sorted(processes, key=lambda item: (key(item) is None, -(key(item) or 0), item.raw.pid))
         return [{"pid": item.raw.pid, "ppid": item.raw.ppid, "comm": item.raw.comm,
                  "state": item.raw.state, "start_ticks": item.raw.start_ticks,
                  "cpu_pct": item.cpu_pct, "rss_kib": item.raw.rss_kib,
                  "run_delay_pct": item.run_delay_pct,
-                 "fd_count": item.details.fd.total if item.details and item.details.fd else None}
+                 "fd_count": fd.get(item.identity)}
                 for item in ranked[:limit]]

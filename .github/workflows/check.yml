@@ -66,13 +66,13 @@ jobs:
             sudo journalctl -u "user@$(id -u).service" --no-pager -n 35
             exit 1
           }
-      - name: 验证三项 cgroup v2 实验
+      - name: 验证实验与控制器缺失时的降级
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           systemctl --user status --no-pager >/dev/null || true
           python -m pip install .
-          python -m scripts.smoke_linux --labs
+          python -m scripts.smoke_linux --labs --allow-io-unavailable
       - name: 上传实验报告与录制
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

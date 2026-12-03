@@ -56,18 +56,25 @@ class Store:
             self.next_maintenance = sample.ts + 60
 
     def _prune(self, conn: sqlite3.Connection, ts: float, wall: float) -> None:
-        cutoff = (ts - self.settings.process_history_s, wall - self.settings.process_history_s)
-        # 对齐完整分钟，避免先后两次归档同一分钟时覆盖统计。
-        old = """(session = ? AND ts < CAST(? / 60 AS INTEGER) * 60)
-                 OR (session != ? AND wall < CAST(? / 60 AS INTEGER) * 60)"""
-        args = (self.session, cutoff[0], self.session, cutoff[1])
-        conn.execute(f"""INSERT OR REPLACE INTO proc_minute
+        current_cutoff = int((ts - self.settings.process_history_s) // 60)
+        wall_cutoff = wall - self.settings.process_history_s
+        # 旧会话用整组的最后 wall 样本判定是否到期，避免墙钟与单调时钟的分钟边界错位。
+        conn.execute("""INSERT OR REPLACE INTO proc_minute
             SELECT session, CAST(ts / 60 AS INTEGER), MAX(wall), pid, start_ticks,
                    MAX(comm), COUNT(*), AVG(cpu_pct), MAX(rss_kib), MAX(rss_anon_kib),
                    MAX(fd_count), AVG(run_delay_pct)
-            FROM proc_sample WHERE {old}
-            GROUP BY session, CAST(ts / 60 AS INTEGER), pid, start_ticks""", args)
-        conn.execute(f"DELETE FROM proc_sample WHERE {old}", args)
+            FROM proc_sample
+            GROUP BY session, CAST(ts / 60 AS INTEGER), pid, start_ticks
+            HAVING (session = ? AND CAST(ts / 60 AS INTEGER) < ?)
+                OR (session != ? AND MAX(wall) < ?)""",
+                     (self.session, current_cutoff, self.session, wall_cutoff))
+        conn.execute("""DELETE FROM proc_sample WHERE EXISTS (
+            SELECT 1 FROM proc_minute
+            WHERE proc_minute.session = proc_sample.session
+              AND proc_minute.minute = CAST(proc_sample.ts / 60 AS INTEGER)
+              AND proc_minute.pid = proc_sample.pid
+              AND proc_minute.start_ticks = proc_sample.start_ticks
+        )""")
         oldest = wall - self.settings.rollup_history_s
         conn.execute("DELETE FROM proc_minute WHERE wall < ?", (oldest,))
         conn.execute("DELETE FROM sample WHERE wall < ?", (oldest,))

@@ -35,6 +35,8 @@ def wait_for(port: int, path: str, ready, seconds: int) -> dict | list:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--labs", action="store_true")
+    parser.add_argument("--allow-io-unavailable", action="store_true",
+                        help="验收没有 I/O 控制器时能否安全拒绝实验")
     parser.add_argument("--lab-dir", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path, default=Path("results"))
     args = parser.parse_args()
@@ -68,7 +70,11 @@ def main() -> None:
                     assert (lab.get("alarm") or {}).get("type") == kind, (name, lab)
                     assert lab["alarm"]["evidence"]
                 assert output["labs"]["mem_leak"]["delay_s"] < 60
-                assert output["labs"]["io_jitter"]["status"] == "finished", output["labs"]["io_jitter"]
+                io = output["labs"]["io_jitter"]
+                if args.allow_io_unavailable and io["status"] == "failed":
+                    assert "没有可用的 io.max 控制器" in io["note"], io
+                else:
+                    assert io["status"] == "finished", io
         finally:
             process.terminate()
             process.wait(timeout=20)

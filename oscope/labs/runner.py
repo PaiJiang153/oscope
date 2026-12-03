@@ -88,7 +88,10 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
             raise LabError("CPUQuota 未生效")
     if name == "io_jitter":
         # systemd 可能将分区路径归一到父设备，核对 scope 实际限速。
-        limits = (group / "io.max").read_text().split()
+        try:
+            limits = (group / "io.max").read_text().split()
+        except FileNotFoundError as exc:
+            raise LabError("当前 systemd 用户会话没有可用的 io.max 控制器") from exc
         if not any(value.startswith("wbps=") and value[5:].isdigit() and 0 < int(value[5:]) <= IO_BPS
                    for value in limits):
             raise LabError("io.max 写入限速未生效")
@@ -143,6 +146,7 @@ class Labs:
             process = None
             try:
                 if name == "io_jitter":
+                    command.append("-pIOAccounting=yes")
                     command.append(f"-pIOWriteBandwidthMax={locate_device(path)} {IO_BPS}")
                 command.extend((sys.executable, "-m", __name__, "--worker",
                                 name, unit, str(path), str(seconds)))
