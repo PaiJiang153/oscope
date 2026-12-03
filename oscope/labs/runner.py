@@ -81,9 +81,11 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
         raise LabError("pids.max 未生效")
     if int((group / "memory.max").read_text()) > MEMORY_MAX:
         raise LabError("memory.max 未生效")
-    quota, period = map(int, (group / "cpu.max").read_text().split())
-    if quota <= 0 or period <= 0 or quota > period // 2:
-        raise LabError("CPUQuota 未生效")
+    cpu_limit = group / "cpu.max"
+    if cpu_limit.is_file():
+        quota, period = map(int, cpu_limit.read_text().split())
+        if quota <= 0 or period <= 0 or quota > period // 2:
+            raise LabError("CPUQuota 未生效")
     if name == "io_jitter":
         # systemd 可能将分区路径归一到父设备，核对 scope 实际限速。
         limits = (group / "io.max").read_text().split()
@@ -93,7 +95,7 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
     proc = parse_stat(Path("/proc/self/stat").read_text())
     pids_baseline = group_count(group, "pids.events", "max")
     data = {"pid": proc.pid, "start_ticks": proc.start_ticks, "group": group_name,
-            "pids_baseline": pids_baseline, "wall": time.time()}
+            "pids_baseline": pids_baseline, "cpu_quota": cpu_limit.is_file(), "wall": time.time()}
     path = directory / "worker.tmp"
     path.write_text(json.dumps(data), encoding="utf-8")
     path.replace(directory / "worker.json")
@@ -172,7 +174,8 @@ class Labs:
                 active.identity = (data["pid"], data["start_ticks"])
                 active.group = CGROUP / data["group"].lstrip("/")
                 active.result.update(status="running", cgroup=data["group"], pid=data["pid"],
-                                     worker_wall=data["wall"], pids_baseline=data["pids_baseline"])
+                                     worker_wall=data["wall"], pids_baseline=data["pids_baseline"],
+                                     cpu_quota=data["cpu_quota"])
                 self.store.save_lab(active.result)
             if active.process.poll() is not None:
                 self._finish("finished" if active.process.returncode == 0 else "failed")
