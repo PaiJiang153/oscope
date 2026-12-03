@@ -108,6 +108,7 @@ python -m scripts.bench_profile
 - **[操作系统课程教学实验手册](docs/lab.md)** — 5 个隔离实验的内核机理、openEuler 环境配置、手动交叉复核、思考题解析与报告模板
 - **[3 分钟演示流程](docs/demo.md)** — 精确到秒的答辩现场演示脚本与离线回放预案
 - **[答辩高频技术追问与应答指南](docs/defense.md)** — 评委视角深度 Q&A 速查
+- **[AI 辅助使用声明与交互记录](docs/ai-usage.md)** — 依据赛事章程第八条披露的 AI 工具、模型、辅助范围与协作摘要
 - **[3 分钟实录演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
 
 ---
@@ -116,4 +117,4 @@ python -m scripts.bench_profile
 
 - 源代码采用 **Apache-2.0** 许可（见 [LICENSE](LICENSE)）；文档采用 **CC BY-SA 4.0** 许可。
 - 图表组件 Apache ECharts 5.6.0 按其上游许可随包离线分发（见 `web/ECHARTS-LICENSE.txt` 与 `web/ECHARTS-NOTICE.txt`）。
-- 初始基线来源、依赖说明及 AI 辅助开发范围详见 [系统设计文档](docs/design.md#9-来源许可与贡献说明)。
+- 初始基线来源、第三方组件授权及 AI 辅助开发声明详见 [系统设计文档第 9–10 节](docs/design.md#9-ai-辅助工具使用说明) 与 [AI 辅助使用与交互记录](docs/ai-usage.md)。
