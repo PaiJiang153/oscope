@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OScope · 系统观测</title>
+  <title>OScope · 系统观测与证据归因</title>
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/echarts.min.js" defer></script>
   <script src="/assets/panel.js" defer></script>
@@ -18,36 +18,63 @@
   </header>
   <main class="shell" id="overview">
     <div class="intro">
-      <div><h1>系统观测</h1><p>从 Linux 内核采样到可复核的诊断证据</p></div>
+      <div>
+        <h1>系统观测与证据归因</h1>
+        <p>从 Linux 内核 procfs / PSI / cgroup v2 原始字段到可复核的根因结论</p>
+        <div class="caps" id="capabilities" aria-label="内核能力矩阵"></div>
+      </div>
       <div id="sample-time" class="muted"></div>
     </div>
     <p id="error" class="message" role="alert" hidden></p>
     <section class="metrics" aria-label="当前系统指标">
-      <article><span>CPU 使用率</span><strong id="cpu">—</strong></article>
-      <article><span>可用内存</span><strong id="memory">—</strong></article>
-      <article><span>I/O 压力</span><strong id="io">—</strong></article>
-      <article><span>在采进程</span><strong id="count">—</strong></article>
+      <article><span>CPU 使用率</span><strong id="cpu">—</strong><small class="muted" id="load-hint">负载 —</small></article>
+      <article><span>可用内存</span><strong id="memory">—</strong><small class="muted" id="mem-hint">总量 —</small></article>
+      <article><span>I/O 压力 (PSI)</span><strong id="io">—</strong><small class="muted" id="psi-hint">CPU/MEM PSI —</small></article>
+      <article><span>在采进程</span><strong id="count">—</strong><small class="muted" id="self-hint">自身开销 —</small></article>
     </section>
     <div class="grid">
       <section class="panel">
-        <div class="section-title"><h2>系统趋势</h2><span class="muted">近 5 分钟</span></div>
+        <div class="section-title"><h2>系统趋势与异常标点</h2><span class="muted">近 5 分钟 · 含 EWMA/CUSUM 与告警联动</span></div>
         <div id="chart" role="img" aria-label="CPU、可用内存及 PSI 的时间序列"></div>
         <div class="panel-foot muted" id="observer"></div>
       </section>
       <section class="panel" id="diagnostics">
-        <div class="section-title"><h2>诊断证据</h2><span class="muted" id="alarm-count"></span></div>
+        <div class="section-title"><h2>诊断证据链</h2><span class="muted" id="alarm-count"></span></div>
         <div id="alarm-list"><p class="empty">正在读取诊断</p></div>
         <p class="panel-foot muted" id="signal" hidden></p>
       </section>
     </div>
     <section class="panel rows" id="processes">
-      <div class="section-title"><h2>进程排行</h2><label>排序 <select id="sort"><option value="cpu">CPU</option><option value="rss">RSS</option><option value="delay">调度等待</option><option value="fd">文件描述符</option></select></label></div>
-      <div class="scroll"><table><thead><tr><th>PID</th><th>进程</th><th>状态</th><th>CPU</th><th>RSS</th><th>调度等待</th><th>FD</th></tr></thead><tbody id="proc-list"></tbody></table></div>
+      <div class="section-title">
+        <h2>进程排行 <span class="muted hint-inline">（点击任意行展开内核明细）</span></h2>
+        <div class="controls">
+          <input id="proc-filter" type="search" placeholder="筛选 PID 或进程名…" aria-label="筛选进程">
+          <label>排序 <select id="sort"><option value="cpu">CPU</option><option value="rss">RSS</option><option value="delay">调度等待</option><option value="fd">文件描述符</option></select></label>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>PID</th><th>进程</th><th>状态</th><th>CPU</th><th>RSS</th><th>匿名内存</th><th>调度等待</th><th>FD</th></tr></thead>
+          <tbody id="proc-list"></tbody>
+        </table>
+      </div>
+      <div id="proc-detail" class="drawer" hidden></div>
     </section>
     <section class="panel rows" id="labs">
-      <div class="section-title"><h2>教学实验</h2><span class="muted">cgroup v2</span></div>
-      <div class="lab-actions"><button data-lab="mem_leak" disabled>匿名内存增长</button><button data-lab="fork_bomb" disabled>进程数限额</button><button data-lab="io_jitter" disabled>同步写入与 I/O 压力</button></div>
+      <div class="section-title">
+        <h2>受控教学实验</h2>
+        <span class="muted">cgroup v2 隔离 · 全五类根因闭环验证</span>
+      </div>
+      <div class="lab-actions">
+        <button data-lab="mem_leak" disabled>匿名内存增长</button>
+        <button data-lab="fork_bomb" disabled>进程数限额</button>
+        <button data-lab="io_jitter" disabled>同步写入与 I/O 压力</button>
+        <button data-lab="fd_leak" disabled>管道描述符泄漏</button>
+        <button data-lab="cpu_starvation" disabled>CPU 调度争抢</button>
+        <button id="download-report" class="ghost" hidden>下载 Markdown 报告</button>
+      </div>
       <p class="panel-foot muted" id="lab-status" role="status">正在检查模式</p>
+      <div id="lab-history" class="lab-history" hidden></div>
       <pre id="lab-report" hidden></pre>
     </section>
   </main>
