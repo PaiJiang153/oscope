@@ -4,16 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oscope"
-version = "0.1.0"
-description = "面向 Linux 的系统观测与诊断工具"
+version = "0.2.0"
+description = "面向 Linux 的系统观测与证据归因工具"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+license = {text = "Apache-2.0"}
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "httpx>=0.27"]
+bench = ["psutil>=5.9"]
 
-[tool.setuptools.packages.find]
-include = ["oscope*"]
+[tool.setuptools]
+packages = ["oscope", "oscope.api", "oscope.assets", "oscope.attributor", "oscope.collector", "oscope.detector", "oscope.labs", "oscope.store"]
+package-dir = {"oscope.assets" = "web"}
+
+[tool.setuptools.package-data]
+"oscope.assets" = ["*.html", "*.css", "*.js", "*.txt"]
+"oscope.store" = ["schema.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

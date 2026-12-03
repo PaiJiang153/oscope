@@ -1,6 +1,7 @@
 """OScope 终端入口。"""
 import argparse
 import math
+import logging
 import os
 import platform
 import sys
@@ -71,12 +72,43 @@ def main(argv: list[str] | None = None) -> int:
     top_parser = commands.add_parser("top", help="采样并显示一次进程排行")
     top_parser.add_argument("--limit", type=int, default=15)
     top_parser.add_argument("--interval", type=float, default=1.0)
+    run_parser = commands.add_parser("run", help="启动采集和本机面板")
+    run_parser.add_argument("--interval", type=float, default=1.0)
+    run_parser.add_argument("--port", type=int, default=8000)
+    run_parser.add_argument("--db", type=Path, default=Path(".oscope/oscope.sqlite"))
+    run_parser.add_argument("--record", type=Path, help="将过程样本记录到新 JSONL 文件")
+    run_parser.add_argument("--lab-dir", type=Path, help="实验临时目录，I/O 实验需位于本地块设备")
+    lab_parser = commands.add_parser("lab", help="运行教学实验并输出报告")
+    lab_parser.add_argument("name", choices=("mem_leak", "fork_bomb", "io_jitter"))
+    lab_parser.add_argument("--port", type=int, default=8000)
+    lab_parser.add_argument("--output", type=Path)
+    replay_parser = commands.add_parser("replay", help="离线处理记录样本")
+    replay_parser.add_argument("recording", type=Path)
+    replay_parser.add_argument("--port", type=int, help="可选，启动离线回放面板")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return doctor(Path("/proc"), Path("/sys/fs/cgroup"))
-    if not 1 <= args.limit <= 500 or not math.isfinite(args.interval) or not 0.05 <= args.interval <= 60:
-        top_parser.error("limit 必须在 1–500，interval 必须在 0.05–60 秒")
-    return top(Path("/proc"), args.limit, args.interval)
+    if args.command in {"run", "top"} and (not math.isfinite(args.interval) or not 0.05 <= args.interval <= 60):
+        parser.error("interval 必须在 0.05–60 秒")
+    if args.command == "top":
+        if not 1 <= args.limit <= 500:
+            top_parser.error("limit 必须在 1–500")
+        return top(Path("/proc"), args.limit, args.interval)
+    if args.port is not None and not 1024 <= args.port <= 65535:
+        parser.error("port 必须在 1024–65535")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    from . import cli
+
+    try:
+        if args.command == "run":
+            return cli.run(args.port, args.interval, args.db, args.record, args.lab_dir)
+        if args.command == "lab":
+            return cli.lab(args.name, args.port, args.output)
+        return cli.replay(args.recording, args.port)
+    except (OSError, ValueError) as exc:
+        print(f"OScope：{exc}", file=sys.stderr)
+        return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
