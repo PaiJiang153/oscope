@@ -56,7 +56,7 @@ def main() -> None:
             assert request(port, "processes?sort=cpu&limit=5")
             output = {"platform": platform.platform(), "release": platform.freedesktop_os_release(),
                       "health": health, "labs": {}}
-            names = (args.lab_name,) if args.lab_name else ("mem_leak", "fork_bomb", "io_jitter") if args.labs else ()
+            names = (args.lab_name,) if args.lab_name else ("mem_leak", "fork_bomb", "fd_leak", "io_jitter") if args.labs else ()
             if names:
                 for name in names:
                     lab_id = request(port, f"labs/{name}/start", "POST")["id"]
@@ -66,7 +66,8 @@ def main() -> None:
                     (args.output / f"{name}.md").write_text(lab["report"], encoding="utf-8")
             (args.output / "smoke.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
             if names:
-                expected = {"mem_leak": "memory_leak", "fork_bomb": "pids_limit"}
+                expected = {"mem_leak": "memory_leak", "fork_bomb": "pids_limit",
+                            "fd_leak": "fd_leak", "cpu_starvation": "cpu_starvation"}
                 for name, kind in expected.items():
                     if name not in names:
                         continue

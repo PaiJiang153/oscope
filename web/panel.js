@@ -451,6 +451,25 @@ byId("download-report").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
+byId("export-btn").addEventListener("click", async () => {
+  const btn = byId("export-btn");
+  btn.disabled = true;
+  try {
+    const data = await api("export");
+    const blob = new Blob([data.markdown], {type: "text/markdown;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = elem("a");
+    link.href = url;
+    link.download = data.filename || "oscope-diagnosis.md";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showError(error);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 byId("sort").addEventListener("change", () => renderProcesses().catch(showError));
 byId("proc-filter").addEventListener("input", () => renderProcesses().catch(showError));
 if (chart) new ResizeObserver(() => chart.resize()).observe(byId("chart"));

@@ -284,6 +284,11 @@ def test_signals_persisted_and_api_process_detail_and_filter(tmp_path: Path) -> 
         resp = client.get("/api/health")
         assert "default-src 'self'" in resp.headers["content-security-policy"]
         assert resp.headers["x-content-type-options"] == "nosniff"
+        # 检查一键导出诊断快照报告
+        exported = client.get("/api/export").json()["data"]
+        assert exported["filename"].endswith(".md")
+        assert "# OScope 系统诊断快照报告" in exported["markdown"]
+        assert "python3" in exported["markdown"]
 
 
 def test_lab_worker_rejects_invalid_params_and_missing_scope(tmp_path: Path) -> None:

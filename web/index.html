@@ -13,7 +13,10 @@
     <div class="shell bar">
       <a class="brand" href="/" aria-label="OScope 首页"><span class="logo" aria-hidden="true">◉</span> OScope</a>
       <nav aria-label="直接跳转"><a href="#overview">总览</a><a href="#diagnostics">诊断</a><a href="#processes">进程</a><a href="#labs">实验</a></nav>
-      <span class="chip" id="status" role="status">连接中</span>
+      <div class="bar-right">
+        <button id="export-btn" class="ghost" type="button">导出诊断报告</button>
+        <span class="chip" id="status" role="status">连接中</span>
+      </div>
     </div>
   </header>
   <main class="shell" id="overview">

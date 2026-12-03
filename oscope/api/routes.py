@@ -1,10 +1,12 @@
 """面板所用的 HTTP 契约。"""
+import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ..attributor.report import diagnostic_bundle
 from ..labs.runner import LabError
 from ..runtime import Runtime
 
@@ -81,5 +83,16 @@ def routes(runtime: Runtime, web_root: Path) -> APIRouter:
         if result is None:
             raise HTTPException(404, "找不到该实验")
         return ok(result)
+
+    @router.get("/api/export")
+    def export_report() -> dict[str, Any]:
+        health_data = runtime.health()
+        overview_data = runtime.store.overview(runtime.settings.overview_s)
+        signal_data = runtime.store.signals(runtime.settings.overview_s)
+        alarm_data = runtime.store.alarms(50)
+        proc_data = runtime.processes("rss", 15)
+        content = diagnostic_bundle(health_data, overview_data, signal_data, alarm_data, proc_data)
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        return ok({"filename": f"oscope-diagnosis-{stamp}.md", "markdown": content})
 
     return router
