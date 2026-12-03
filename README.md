@@ -31,7 +31,7 @@ Ubuntu 22.04 若没有 venv 组件，执行 `sudo apt install python3-venv`。�
 - [功能与性能测试](docs/test.md)
 - [教学实验手册](docs/lab.md)
 - [演示流程](docs/demo.md)
-- [3 分钟演示视频](https://github.com/PaiJiang153/oscope/releases/download/v0.2.0/oscope-demo.mp4)
+- [3 分钟演示视频](demo/oscope-demo.mp4)
 - [Ubuntu 内核实录回放](demo/)
 - [Linux 验收记录](https://github.com/PaiJiang153/oscope/actions)
 
