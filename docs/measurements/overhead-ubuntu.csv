@@ -1,0 +1,4 @@
+tool,kernel,duration_s,logical_cores,avg_cpu_pct_single_core,peak_rss_mib,status
+oscope,6.8.0-1073-azure,60.39,4,1.888,49.672,measured
+node_exporter,6.8.0-1073-azure,60.39,4,4.339,21.219,measured
+netdata,6.8.0-1073-azure,60.39,4,1.076,47.973,measured

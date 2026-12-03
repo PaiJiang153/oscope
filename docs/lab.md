@@ -17,7 +17,7 @@ python -m oscope lab io_jitter --output io.md
 | 进程数限额 | 单层创建短期任务，最多尝试 8 次；隔离组任务上限为 6 | pids.max、pids.current、pids.events 的 max |
 | 同步写入与 I/O 压力 | 写入并同步单个临时文件，最多 48 MiB，组写入速率上限 2 MiB/s | io.max、io.pressure、/proc/PID/io.write_bytes |
 
-OScope 在每次运行前验证独立 cgroup、内存 160 MiB、任务 6、CPU 50% 单核配额。同步写入另核对内核中可见的写带宽上限。运行时由 systemd 和服务分别执行超时控制，结束后清理临时文件。没有用户会话或控制器时，服务返回原因。PSI 未满足条件的实验报告保留执行状态和缺少证据的说明。
+OScope 在每次运行前验证独立 cgroup、内存 160 MiB 与任务 6。用户会话提供 CPU 控制器时，还验证 CPU 配额至多为单核的 50%。同步写入必须额外核对内核中可见的写带宽上限。运行时由 systemd 和服务分别执行超时控制，结束后清理临时文件。没有用户会话或必要控制器时，服务返回原因。PSI 未满足条件的实验报告保留执行状态和缺少证据的说明。
 
 ## 实验报告表
 

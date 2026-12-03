@@ -7,6 +7,8 @@
 需要 Linux、Python 3.10+。Windows 可运行单元测试和离线回放。
 
 ```bash
+git clone https://github.com/PaiJiang153/oscope.git
+cd oscope
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[test,bench]'
@@ -14,6 +16,8 @@ python -m oscope doctor
 python -m oscope top
 python -m oscope run
 ```
+
+Ubuntu 22.04 若没有 venv 组件，执行 `sudo apt install python3-venv`。建议从自己的 Linux 用户目录运行项目。
 
 浏览器打开 [本机面板](http://127.0.0.1:8000/)。面板显示五分钟趋势、进程排行、诊断证据和教学实验。静态资源随安装包提供，浏览器可离线加载。
 
@@ -27,6 +31,8 @@ python -m oscope run
 - [功能与性能测试](docs/test.md)
 - [教学实验手册](docs/lab.md)
 - [演示流程](docs/demo.md)
+- [3 分钟演示视频](https://github.com/PaiJiang153/oscope/releases/download/v0.2.0/oscope-demo.mp4)
+- [Ubuntu 内核实录回放](demo/)
 - [Linux 验收记录](https://github.com/PaiJiang153/oscope/actions)
 
 ```bash
