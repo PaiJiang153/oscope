@@ -90,8 +90,8 @@ flowchart TB
 | `/proc/meminfo` | `MemTotal`、`MemAvailable`、`Cached`、`SwapTotal`（KiB） | 1s | 字段缺失保留 `None` |
 | `/proc/loadavg` | 1、5、15 分钟平均负载，校验有限非负 | 1s | 解析失败返回 `None` |
 | `/proc/pressure/{cpu,memory,io}` | 解析 `some`/`full` 行的 `avg10`、`avg60`、`avg300`、`total`；校验 `[0, 100]` | 1s | 内核未开 `CONFIG_PSI` 时面板标注降级，依赖 PSI 的规则安全跳过 |
-| `/proc/PID/stat` | 以**首个 `(` 到最后一个 `)`** 截取 `comm`（免疫进程名含空格、括号、换行）；提取 `state`、`ppid`、`utime+stime`、`starttime` | 1s | 进程退出（`ENOENT`）静默跳过 |
-| `/proc/PID/status` | 快速定位 `VmRSS`（避免全行切分）；快照时另取 `Threads`、`VmSwap` | 1s | 内核线程无 `VmRSS` 返回 `None` |
+| `/proc/PID/stat` | 以**首个 `(` 到最后一个 `)`** 截取 `comm`（免疫进程名含空格、括号、换行）；提取 `state`、`ppid`、`utime+stime`、`starttime` 及**第 24 列 `rss` 页数**直接换算 KiB（免读 `/proc/PID/status`） | 1s | 进程退出（`ENOENT`）静默跳过 |
+| `/proc/PID/status` | 仅在按需快照/下钻或精简测试样本回退时解析 `VmRSS`、`Threads`、`VmSwap` | 按需 | 内核线程无 `VmRSS` 返回 `None` |
 | `/proc/PID/schedstat` | ① `on_cpu_ns` ② `run_delay_ns` ③ `slices`；`cpu_pct = Δon_cpu_ns / Δwall_ns × 100`，`run_delay_pct = Δrun_delay_ns / Δwall_ns × 100` | 1s | `CONFIG_SCHEDSTATS` 关闭或全零时，CPU 退化为 `Δ(utime+stime)/HZ`，`run_delay` 置空 |
 | `/proc/PID/smaps_rollup` | `Anonymous`、`Pss`、`Rss`、`Shared_Clean`（KiB）；衡量进程私有匿名堆内存的核心依据 | 5s 轮转 | 权限不足（`EACCES`）保留 `None` |
 | `/proc/PID/io` | `read_bytes`、`write_bytes`（累计字节，规则层按窗口差分） | 5s 轮转 | 受 `ptrace_scope` 限制读取他人进程失败时跳过不报错 |
@@ -218,6 +218,7 @@ NTP 校时或手动修改系统时间会导致 `time.time()` 跳变甚至倒流�
 | `GET` | `/api/labs?limit=10` | 近期教学实验运行历史列表 |
 | `POST` | `/api/labs/{name}/start` | 启动隔离教学实验（`mem_leak` / `fork_bomb` / `io_jitter` / `fd_leak` / `cpu_starvation`） |
 | `GET` | `/api/labs/{id}` | 查询指定实验状态与自动生成的 Markdown 报告 |
+| `GET` | `/api/export` | 一键打包导出完整 Markdown 诊断快照（环境能力、5 分钟摘要、全部证据链、统计信号与 Top 进程） |
 
 ---
 

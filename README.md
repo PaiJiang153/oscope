@@ -15,8 +15,8 @@
 | **零侵入内核观测** | 直接解析 `/proc`、PSI（`/proc/pressure/*`）、`schedstat`、`smaps_rollup` 与 `cgroup v2` | 无需内核模块或侵入式埋点；普通用户即可跑通核心功能，缺失接口自动降级 |
 | **双层统计 + 证据归因** | 统计预检（EWMA + MAD & Winsorized 限幅 CUSUM）联动 5 条独立纯函数根因规则 | 既抓突跳又抓缓漂；单点毛刺误报降低 **93.8%**，每条告警强制携带真实内核路径、数值、时间窗与复核命令 |
 | **全规则受控教学实验** | 基于 `systemd-run --user --scope` + `cgroup v2` 的 5 个一键隔离实验 | 严格双层核验 `MemoryMax`/`TasksMax`/`CPUQuota`/`io.max` 与硬超时，自动生成「现象—证据—复核」Markdown 报告 |
-| **极低观测开销** | 5 轮 PID 轮转详采 + 内核线程过滤 + SQLite WAL 长连接（`synchronous=NORMAL`） | 400 进程单轮总耗时 **27.8 ms**（检测仅 0.48 ms、落库 1.37 ms）；Ubuntu 实测单核 CPU **1.89%**、RSS **49.7 MiB** |
-| **答辩防翻车离线闭环** | 内置 JSONL 全量采样录制与离线回放模式，ECharts 5.6.0 完全本地化 | 无外网环境下仍可完整复现“故障注入 → 曲线标点 → 证据归因 → 进程下钻”全流程 |
+| **极低观测开销** | `stat` 第 24 列直算 RSS（免读 `status`）+ 内核线程/跨用户跳过 + SQLite WAL 长连接 | **openEuler 24.03 LTS (KVM)** 60s 实测单核 CPU **1.94%**、RSS **52.59 MiB**；400 进程单轮总耗时 **23.3 ms** |
+| **一键留证与离线回放** | 内置 `GET /api/export` 完整 Markdown 排障快照导出 + JSONL 录制回放 + 本地 ECharts 5.6.0 | 无外网环境下仍可完整复现“故障注入 → 曲线标点 → 证据归因 → 进程下钻 → 报告导出”全流程 |
 
 ---
 
@@ -87,11 +87,14 @@ python -m scripts.bench_profile
 
 ## 核心实测摘要
 
-- **openEuler 24.03 LTS 实测闭环**（内核 `6.6.0-28.0.0.34.oe2403`）：
-  - `mem_leak`（匿名页增长）：**25.85 秒**产出 `/proc/PID/smaps_rollup` 证据；
-  - `fork_bomb`（任务数限额）：**0.22 秒**产出 `pids.events.max` 证据；
-  - `io_jitter`（同步写与 I/O 压力）：**4.53 秒**产出 `io.pressure`（峰值 60.07%）+ `state=D` 证据，核对 `io.max` 2 MiB/s 限额。
-- **同机资源开销实测**（Ubuntu 22.04，60s）：OScope 单核 CPU **1.888%**（优于 `node_exporter` 4.339%），峰值 RSS **49.672 MiB**（远低于 80 MiB 门槛）；经长连接 WAL 与内核线程过滤优化后，400 进程每轮总耗时仅 **27.82 ms**。
+- **openEuler 24.03 LTS（4 vCPU KVM，内核 `6.6.0-28.0.0.34.oe2403.x86_64`）全五项实测大满贯**：
+  - **自身资源开销（60s）**：平均单核 CPU **`1.94%`**（< 5% 门槛），峰值 RSS **`52.59 MiB`**（< 80 MiB 门槛）；39 项单元测试 **100% 通过**；
+  - **`mem_leak`（匿名内存增长）**：**25.6 秒**产出 `/proc/PID/smaps_rollup` 证据（`Anonymous` 净增 50.2 MiB，斜率 120.4 MiB/min）；
+  - **`fork_bomb`（任务数限额）**：**0.7 秒**产出 `pids.events.max` 触顶证据；
+  - **`io_jitter`（同步写与 I/O 压力）**：**4.6 秒**产出组内 `io.pressure`（峰值 **71.36%**）+ `state=D` 100% 证据，核对 `io.max` 2 MiB/s 限额；
+  - **`fd_leak`（管道描述符泄漏）**：**15.8 秒**产出 `/proc/PID/fd` 证据（`pipe` 占比 **96%**，FD 从 7 增至 83，斜率 299.7/min）；
+  - **`cpu_starvation`（CPU 调度争抢）**：**3.7 秒**产出 `/proc/PID/schedstat` 证据（`run_delay` 占 wall **81.8%**，实际 `on-CPU` 仅 **12.9%**）。
+- **同机工具与高进程开销对比**：Ubuntu 22.04 60s 同机对比 OScope CPU **1.888%**（优于 `node_exporter` 4.339%）；400 进程剖析单轮仅 **23.33 ms**；563 进程重载桌面机经 `stat` 直算 RSS 与权限跳过优化后，单轮采集由 118 ms 降至 **23–33 ms**（CPU **2.1%–2.6%**）。
 - **算法抗毛刺与慢漂对比**：Winsorized 限幅 CUSUM 在保持 **100%** 阶跃/缓漂召回率（缓漂检出比固定阈值快 **2.25×**）的同时，将孤立毛刺误报率降低 **93.8%**、正常序列误报率降低 **86.7%**。
 
 ---

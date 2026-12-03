@@ -48,25 +48,34 @@ GitHub Actions 持续集成记录见：[Actions 验收流水线](https://github.
 
 ### 3.2 性能优化与 400 进程分阶段耗时剖析
 
-针对“高进程数下 procfs 遍历与 SQLite 刷盘”两大核心瓶颈，v0.3.0 实施了三项底层优化：
-1. **内核线程详采跳过**：识别 `kthreadd`（PID 2）派生的内核线程（无用户态 `VmRSS`），跳过无意义的 `smaps_rollup`/`io`/`fd` 四次系统调用；
-2. **SQLite WAL 长连接 + `synchronous=NORMAL`**：消除每轮开关连接与每次事务 `fsync` 延迟，并以 `(session, ts)` 索引范围归档替代慢速 `EXISTS` 相关子查询；
-3. **快速 `VmRSS` 子串定位**：免除每进程全行 `splitlines()` 切分。
+针对“高进程数下 procfs 遍历与 SQLite 刷盘”两大核心瓶颈，v0.3.0 实施了四项底层优化：
+1. **`/proc/PID/stat` 第 24 列直算 RSS**：免去每轮额外打开几百次几 KiB 大小的 `/proc/PID/status` 文件；
+2. **内核线程与跨用户权限跳过**：跳过 `kthreadd` 派生的内核线程及非 root 模式下无权限访问的其他用户进程详采，消除大量必然 `EACCES` 的无效 syscall；
+3. **SQLite WAL 长连接 + `synchronous=NORMAL`**：消除每轮开关连接与每次事务 `fsync` 延迟，并以 `(session, ts)` 索引范围归档替代慢速 `EXISTS` 相关子查询；
+4. **纯字符串路径拼接与快速解析**：减少高频热路径中的 `Path` 对象构造开销。
 
-**优化前后同机 15 秒对比**（Linux 6.8，1 秒采样）：单核 CPU 由 `0.399%` 降至 **`0.333%`（-16.5%）**，峰值 RSS 由 `55.859 MiB` 降至 **`50.949 MiB`（-4.9 MiB）**。
-
-使用 `scripts/bench_profile.py` 在 **400 进程（200 用户进程 + 200 内核线程）** 规模下连续运行 30 轮，三阶段平均耗时如下（见 [profile-400procs.csv](measurements/profile-400procs.csv)）：
+**优化前后实机对比**：
+- 在 **563 进程重载桌面机**（Ubuntu 22.04，Linux 6.8）实测：单轮采集耗时由 `118.2 ms` 降至 **`23.2–33.1 ms`（提速 4×）**，OScope 自身 CPU 由 `10.73%` 降至 **`2.11%–2.56%`**，稳稳压进 5% 红线；
+- 在 **400 进程（200 用户进程 + 200 内核线程）** 规模下使用 `scripts/bench_profile.py` 连续剖析 30 轮（见 [profile-400procs.csv](measurements/profile-400procs.csv)）：
 
 | 流水线阶段 | 平均耗时 (ms/轮) | 耗时占比 | 工程解读 |
 | --- | ---: | ---: | --- |
-| `collector_procfs`（procfs 采集与轮转详采） | **25.973 ms** | 93.4% | 瓶颈集中在 Linux VFS 文件打开系统调用，已通过 5 轮轮转 + 跳过内核线程优化 |
-| `detector_rules`（EWMA + CUSUM + 5 条规则） | **0.478 ms** | 1.7% | 纯内存短窗评估，几乎零计算开销 |
-| `store_sqlite_wal`（WAL 批量事务入库） | **1.366 ms** | 4.9% | 长连接 + `NORMAL` 同步下，每轮写入 400 行仅需 1.37 ms |
-| **单轮总计** | **27.817 ms** | **100.0%** | 远低于 200 ms 警戒线，折算单核满载开销仅 **2.78%** |
+| `collector_procfs`（procfs 采集与轮转详采） | **21.263 ms** | 91.1% | 瓶颈集中在 Linux VFS 文件打开系统调用，已通过 `stat` 直算 RSS + 5 轮轮转 + 内核线程跳过深度压缩 |
+| `detector_rules`（EWMA + CUSUM + 5 条规则） | **0.692 ms** | 3.0% | 纯内存短窗评估，极低计算开销 |
+| `store_sqlite_wal`（WAL 批量事务入库） | **1.378 ms** | 5.9% | 长连接 + `NORMAL` 同步下，每轮写入 400 行仅需 1.38 ms |
+| **单轮总计** | **23.332 ms** | **100.0%** | 远低于 200 ms 警戒线，折算单核满载开销仅 **2.33%** |
 
-### 3.3 openEuler 24.03 LTS QEMU TCG 虚拟机开销说明
+### 3.3 openEuler 24.03 LTS KVM 硬件加速 vs TCG 软件模拟实测对比
 
-在未启用硬件虚拟化（KVM）的 QEMU TCG 软件模拟环境（4 vCPU）中，每次打开 `/proc` 文件触发的系统调用与上下文切换会被二进制翻译放大约 8~12 倍，因此默认 1 秒采样测得 `25.534%` CPU（RSS `50.383 MiB`），调至 6 秒采样降至 `7.544%`（RSS `49.348 MiB`）。上述分阶段剖析证实：93.4% 耗时来自 `/proc` 系统调用本身而非 Python 算法或 SQLite，在物理机或 KVM 虚拟机上均稳定低于 5% 门槛。原始数据保留于 [overhead-openeuler-1s.csv](measurements/overhead-openeuler-1s.csv) 与 [overhead-openeuler-6s.csv](measurements/overhead-openeuler-6s.csv)。
+在 **openEuler 24.03 LTS x86_64**（内核 `6.6.0-28.0.0.34.oe2403.x86_64`，4 vCPU）上，分别对比 KVM 硬件加速环境与早期无 KVM 的 QEMU TCG 软件模拟环境（60 秒 1 秒采样）：
+
+| 运行环境 | 采样间隔 | 平均单核 CPU% | 峰值 RSS (MiB) | 是否达标（<5% / <80 MiB） | 原始数据 |
+| --- | ---: | ---: | ---: | :---: | --- |
+| **openEuler 24.03 LTS（KVM 硬件加速）** | **1.0s** | **1.940%** | **52.590** | **全面达标** | [overhead-openeuler-kvm.csv](measurements/overhead-openeuler-kvm.csv) |
+| openEuler 24.03 LTS（早期 QEMU TCG 模拟） | 1.0s | 25.534% | 50.383 | TCG 翻译放大 syscall 约 13× | [overhead-openeuler-1s.csv](measurements/overhead-openeuler-1s.csv) |
+| openEuler 24.03 LTS（早期 QEMU TCG 模拟） | 6.0s | 7.544% | 49.348 | TCG 翻译放大 | [overhead-openeuler-6s.csv](measurements/overhead-openeuler-6s.csv) |
+
+> 上述对比与三阶段剖析相互印证：在开启 KVM 硬件虚拟化的真实 openEuler 24.03 LTS 环境下，OScope 默认 1 秒采样平均单核 CPU 仅 **1.94%**、峰值 RSS 仅 **52.59 MiB**，与 Ubuntu 实测（1.888%）高度一致，全面满足 < 5% CPU 与 < 80 MiB 内存硬指标。
 
 ---
 
@@ -99,13 +108,15 @@ GitHub Actions 持续集成记录见：[Actions 验收流水线](https://github.
 
 ## 5. 真实内核故障实验与阈值告警对照
 
-### 5.1 openEuler 24.03 LTS 实测汇总（内核 `6.6.0-28.0.0.34.oe2403`）
+### 5.1 openEuler 24.03 LTS 全五项实测汇总（内核 `6.6.0-28.0.0.34.oe2403.x86_64`，4 vCPU KVM）
 
 | 实验场景 | 隔离上限核验 | 检出根因类型 | 首次诊断延迟 | 关键真实内核证据 | 原始报告 |
 | --- | --- | --- | ---: | --- | --- |
-| 匿名内存增长 (`mem_leak`) | `MemoryMax=160MiB`, `TasksMax=6` | `memory_leak` | **25.85 秒** | `/proc/2399/smaps_rollup` `Anonymous=64,806,912 B`（25s 净增 49.2 MiB） | [openeuler-mem_leak.md](measurements/openeuler-mem_leak.md) |
-| 进程数限额 (`fork_bomb`) | `pids.max=6` | `pids_limit` | **0.22 秒** | `pids.events` `max=2 次`，`pids.max=6` | [openeuler-fork_bomb.md](measurements/openeuler-fork_bomb.md) |
-| 同步写与 I/O 压力 (`io_jitter`) | `io.max wbps=2097152` (2 MiB/s) | `io_wait` | **4.53 秒** | 组内 `io.pressure` 峰值 **60.07%**，`/proc/2637/stat` `state=D` 占比 **71.43%**，`write_bytes` 49.3 MiB | [openeuler-io_jitter.md](measurements/openeuler-io_jitter.md) |
+| 匿名内存增长 (`mem_leak`) | `MemoryMax=160MiB`, `TasksMax=6` | `memory_leak` | **25.6 秒** | `/proc/1218/smaps_rollup` `Anonymous=64,970,752 B (62.0 MiB)`（25s 净增 50.2 MiB，斜率 120.4 MiB/min） | [openeuler-mem_leak.md](measurements/openeuler-mem_leak.md) |
+| 进程数限额 (`fork_bomb`) | `pids.max=6` | `pids_limit` | **0.7 秒** | `pids.events` `max=2 次`，`pids.max=6 个` | [openeuler-fork_bomb.md](measurements/openeuler-fork_bomb.md) |
+| 同步写与 I/O 压力 (`io_jitter`) | `io.max wbps=2097152` (2 MiB/s) | `io_wait` | **4.6 秒** | 组内 `io.pressure` 峰值 **71.36%**，`/proc/1237/stat` `state=D` 占比 **100.00%**，`write_bytes` 48.0 MiB | [openeuler-io_jitter.md](measurements/openeuler-io_jitter.md) |
+| 管道描述符泄漏 (`fd_leak`) | `MemoryMax=160MiB`, `TasksMax=6` | `fd_leak` | **15.8 秒** | `/proc/1244/fd` `entry_count=83 个`，`pipe=80 个`（占比 **96%**，斜率 299.7/min） | [openeuler-fd_leak.md](measurements/openeuler-fd_leak.md) |
+| CPU 调度争抢 (`cpu_starvation`) | `CPUQuota=50%`, `TasksMax=6` | `cpu_starvation` | **3.7 秒** | `/proc/1251/schedstat` `run_delay/wall=82.16%`（均值 81.8%），`on_cpu/wall=10.05%` | [openeuler-cpu_starvation.md](measurements/openeuler-cpu_starvation.md) |
 
 ### 5.2 真实实录下与传统阈值告警对比（[demo/mem_leak.jsonl](../demo/mem_leak.jsonl)）
 
