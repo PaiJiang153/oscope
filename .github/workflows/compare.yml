@@ -1,0 +1,48 @@
+name: 采集开销对比
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comparison:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.10"
+      - name: 安装对照工具
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y --no-install-recommends netdata prometheus-node-exporter
+          sudo systemctl start netdata prometheus-node-exporter
+          python -m pip install '.[bench]'
+      - name: 同机开销测量
+        run: |
+          mkdir -p results
+          dpkg-query -W netdata prometheus-node-exporter > results/versions.txt
+          curl --fail --silent --output /dev/null http://127.0.0.1:19999/api/v1/info
+          curl --fail --silent --output /dev/null http://127.0.0.1:9100/metrics
+          (
+            for pass in $(seq 1 75); do
+              curl --max-time 2 --fail --silent --output /dev/null http://127.0.0.1:9100/metrics
+              sleep 1
+            done
+          ) &
+          worker=$!
+          trap 'kill "$worker" 2>/dev/null || true' EXIT
+          python -m scripts.bench_overhead --seconds 60 \
+            --node-exporter-pid "$(systemctl show prometheus-node-exporter -p MainPID --value)" \
+            --netdata-pid "$(systemctl show netdata -p MainPID --value)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: overhead-comparison
+          path: results/
+          if-no-files-found: ignore
