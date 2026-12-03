@@ -12,7 +12,15 @@ from .collector.procfs import collect, fd_count, parse_stat, read_text, utilizat
 from .collector.psi import parse_pressure
 
 def doctor(proc: Path, cgroup: Path) -> int:
-    print(f"系统：{platform.system()} {platform.release()}")
+    os_name = f"{platform.system()} {platform.release()}"
+    try:
+        release = platform.freedesktop_os_release()
+        pretty = release.get("PRETTY_NAME") or release.get("NAME")
+        if pretty:
+            os_name = f"{pretty} ({platform.release()})"
+    except (AttributeError, OSError):
+        pass
+    print(f"系统：{os_name}")
     for name in ("stat", "meminfo", "loadavg", "self/stat", "self/status", "self/schedstat",
                  "self/smaps_rollup", "self/io"):
         print(f"/proc/{name:<18} {'可读' if read_text(proc / name) is not None else '不可读或不存在'}")
@@ -22,7 +30,7 @@ def doctor(proc: Path, cgroup: Path) -> int:
     cg = controllers(cgroup)
     print("cgroup v2:", ("、".join(cg) or "已识别，无可见控制器") if cg is not None else "不可用")
     print("当前进程分组:", current_group(read_text(proc / "self/cgroup") or "") or "不可用")
-    print("降级策略：schedstat 缺失时用 CPU ticks；无权限和不支持的指标显示 —。")
+    print("降级策略：schedstat 缺失时用 CPU ticks；内核线程跳过详采；无权限和不支持的指标显示 —。")
     return 0
 
 def format_cell(value: int | float | None) -> str:
@@ -79,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     run_parser.add_argument("--record", type=Path, help="将过程样本记录到新 JSONL 文件")
     run_parser.add_argument("--lab-dir", type=Path, help="实验临时目录，I/O 实验需位于本地块设备")
     lab_parser = commands.add_parser("lab", help="运行教学实验并输出报告")
-    lab_parser.add_argument("name", choices=("mem_leak", "fork_bomb", "io_jitter"))
+    lab_parser.add_argument("name", choices=("mem_leak", "fork_bomb", "io_jitter", "fd_leak", "cpu_starvation"))
     lab_parser.add_argument("--port", type=int, default=8000)
     lab_parser.add_argument("--output", type=Path)
     replay_parser = commands.add_parser("replay", help="离线处理记录样本")

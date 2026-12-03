@@ -36,6 +36,7 @@ def create_app(runtime: Runtime, record: TextIO | None = None) -> FastAPI:
             if thread:
                 thread.join(timeout=8)
             runtime.labs.close()
+            runtime.store.close()
 
     app = FastAPI(title="OScope", lifespan=lifespan, docs_url=None, redoc_url=None)
 

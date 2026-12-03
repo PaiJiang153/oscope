@@ -28,10 +28,24 @@ def routes(runtime: Runtime, web_root: Path) -> APIRouter:
     def overview() -> dict[str, Any]:
         return ok(runtime.store.overview(runtime.settings.overview_s))
 
+    @router.get("/api/signals")
+    def signals() -> dict[str, Any]:
+        return ok(runtime.store.signals(runtime.settings.overview_s))
+
     @router.get("/api/processes")
     def processes(sort: Literal["cpu", "rss", "delay", "fd"] = "cpu",
-                  limit: Annotated[int, Query(ge=1, le=500)] = 20) -> dict[str, Any]:
-        return ok(runtime.processes(sort, limit))
+                  limit: Annotated[int, Query(ge=1, le=500)] = 20,
+                  q: Annotated[str, Query(max_length=64)] = "") -> dict[str, Any]:
+        return ok(runtime.processes(sort, limit, q))
+
+    @router.get("/api/processes/{pid}")
+    def process_detail(pid: int) -> dict[str, Any]:
+        if pid < 1:
+            raise HTTPException(422, "PID 必须为正整数")
+        result = runtime.process_detail(pid)
+        if result is None:
+            raise HTTPException(404, "找不到该进程或进程已退出")
+        return ok(result)
 
     @router.get("/api/alarms")
     def alarms(limit: Annotated[int, Query(ge=1, le=500)] = 50) -> dict[str, Any]:
@@ -43,6 +57,10 @@ def routes(runtime: Runtime, web_root: Path) -> APIRouter:
         if result is None:
             raise HTTPException(404, "找不到该告警")
         return ok(result)
+
+    @router.get("/api/labs")
+    def labs(limit: Annotated[int, Query(ge=1, le=50)] = 10) -> dict[str, Any]:
+        return ok(runtime.store.labs(limit))
 
     @router.post("/api/labs/{name}/start", status_code=202)
     def start_lab(name: str, request: Request) -> dict[str, Any]:

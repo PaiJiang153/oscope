@@ -25,7 +25,7 @@ from ..detector.engine import LabObservation
 from ..store.db import Store
 
 LOG = logging.getLogger(__name__)
-NAMES = ("mem_leak", "fork_bomb", "io_jitter")
+NAMES = ("mem_leak", "fork_bomb", "io_jitter", "fd_leak", "cpu_starvation")
 CGROUP = Path("/sys/fs/cgroup")
 MEMORY_MAX = 160 * 1024 * 1024
 TASKS_MAX = 6
@@ -88,6 +88,8 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
         quota, period = map(int, cpu_limit.read_text().split())
         if quota <= 0 or period <= 0 or quota > period // 2:
             raise LabError("CPUQuota 未生效")
+    elif name == "cpu_starvation":
+        raise LabError("当前 systemd 用户会话没有可用的 cpu.max 控制器")
     io_limit = None
     if name == "io_jitter":
         # systemd 可能将分区路径归一到父设备，核对 scope 实际限速。
@@ -118,6 +120,14 @@ def worker(name: str, unit: str, directory: Path, seconds: int) -> None:
         from .io_jitter import run
 
         run(seconds, directory)
+    elif name == "fd_leak":
+        from .fd_leak import run
+
+        run(seconds)
+    elif name == "cpu_starvation":
+        from .cpu_starvation import run
+
+        run(seconds)
 
 
 class Labs:
@@ -138,7 +148,10 @@ class Labs:
                 raise LabError("教学实验需要 Linux、cgroup v2 和可用的 systemd 用户会话")
             lab_id = uuid4().hex[:12]
             unit = f"oscope-lab-{lab_id}.scope"
-            seconds = {"mem_leak": 42, "fork_bomb": 10, "io_jitter": 35}[name]
+            seconds = {
+                "mem_leak": 42, "fork_bomb": 10, "io_jitter": 35,
+                "fd_leak": 28, "cpu_starvation": 20,
+            }[name]
             try:
                 directory = tempfile.TemporaryDirectory(prefix="oscope-", dir=self.directory)
             except OSError as exc:
@@ -234,7 +247,11 @@ class Labs:
             active = self.active
             if active is None or active.identity is None or active.result.get("alarm"):
                 return
-            expected = {"mem_leak": "memory_leak", "fork_bomb": "pids_limit", "io_jitter": "io_wait"}
+            expected = {
+                "mem_leak": "memory_leak", "fork_bomb": "pids_limit",
+                "io_jitter": "io_wait", "fd_leak": "fd_leak",
+                "cpu_starvation": "cpu_starvation",
+            }
             for alarm in alarms:
                 if (alarm.pid == active.identity[0] and alarm.scope == "lab"
                         and alarm.type == expected[active.result["name"]]):

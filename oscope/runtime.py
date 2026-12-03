@@ -11,7 +11,10 @@ from typing import Any, TextIO
 from .attributor.evidence import Alarm
 from .attributor.snapshot import snapshot
 from .collector.model import ProcSample
-from .collector.system import Batch, Details, FdStat, Process, Sample, Sampler
+from .collector.system import (
+    Batch, Details, FdStat, Process, Sample, Sampler,
+    detect_capabilities, read_details,
+)
 from .config import Settings
 from .detector.engine import Engine, LabObservation
 from .labs.runner import Labs
@@ -89,32 +92,49 @@ class Runtime:
         self.lock = threading.Lock()
         self.batch: Batch | None = None
         self.latest_fd: dict[tuple[int, int], int] = {}
+        self.latest_details: dict[tuple[int, int], Details] = {}
         self.mode = mode
         self.interval = settings.interval
         self.signals: list[dict[str, str | float]] = []
+        self.ingest_ms: float | None = None
         self.last_tick: float | None = None
         self.error: str | None = None
+        self.capabilities: dict[str, Any] = (
+            detect_capabilities(proc, cgroup) if mode == "live"
+            else {"os": "离线回放模式", "kernel": "replay", "psi": {}, "cgroup_v2": False,
+                  "controllers": [], "schedstat": False}
+        )
 
     def ingest(self, batch: Batch, observation: LabObservation | None = None) -> list[Alarm]:
+        started = time.monotonic()
         alarms = self.engine.evaluate(batch, observation)
         if self.mode == "replay":
             alarms = [replace(alarm, scope="replay") for alarm in alarms]
         elif self.mode == "live":
             alarms = [replace(alarm, snapshot=snapshot(batch.processes, alarm.pid, self.proc, self.cgroup))
                       if alarm.pid is not None else alarm for alarm in alarms]
-        self.store.record(batch, alarms)
+        signals = list(self.engine.signals)
+        self.store.record(batch, alarms, signals)
         self.labs.correlate(alarms)
+        ingest_ms = (time.monotonic() - started) * 1000
         with self.lock:
             fd: dict[tuple[int, int], int] = {}
+            details_cache: dict[tuple[int, int], Details] = {}
             for item in batch.processes:
                 if item.details is not None:
+                    details_cache[item.identity] = item.details
                     if item.details.fd is not None:
                         fd[item.identity] = item.details.fd.total
-                elif item.identity in self.latest_fd:
-                    fd[item.identity] = self.latest_fd[item.identity]
+                else:
+                    if item.identity in self.latest_fd:
+                        fd[item.identity] = self.latest_fd[item.identity]
+                    if item.identity in self.latest_details:
+                        details_cache[item.identity] = self.latest_details[item.identity]
             self.latest_fd = fd
+            self.latest_details = details_cache
             self.batch = batch
-            self.signals = list(self.engine.signals)
+            self.signals = signals
+            self.ingest_ms = ingest_ms
             self.last_tick = time.monotonic()
             self.error = None
         return alarms
@@ -147,25 +167,70 @@ class Runtime:
             batch = self.batch
             age = time.monotonic() - self.last_tick if self.last_tick is not None else None
             sampling = self.mode == "live" and age is not None and age <= self.interval * 3 and not self.error
-            return {"mode": self.mode, "sampling": sampling, "interval_s": self.interval,
-                    "process_count": len(batch.processes) if batch else 0,
-                    "collect_ms": batch.collect_s * 1000 if batch else None,
-                    "self_cpu_pct": batch.self_cpu_pct if batch else None,
-                    "self_rss_kib": batch.self_rss_kib if batch else None,
-                    "sample_wall": batch.system.wall if batch else None, "error": self.error,
-                    "signals": list(self.signals)}
+            ingest_ms = self.ingest_ms
+            recent = list(self.signals)
+        persisted = self.store.signals(60)
+        return {
+            "mode": self.mode, "sampling": sampling, "interval_s": self.interval,
+            "process_count": len(batch.processes) if batch else 0,
+            "collect_ms": round(batch.collect_s * 1000, 2) if batch else None,
+            "ingest_ms": round(ingest_ms, 2) if ingest_ms is not None else None,
+            "self_cpu_pct": batch.self_cpu_pct if batch else None,
+            "self_rss_kib": batch.self_rss_kib if batch else None,
+            "sample_wall": batch.system.wall if batch else None, "error": self.error,
+            "signals": persisted[-6:] if persisted else recent,
+            "capabilities": self.capabilities,
+        }
 
-    def processes(self, sort: str, limit: int) -> list[dict[str, Any]]:
+    def processes(self, sort: str, limit: int, query: str = "") -> list[dict[str, Any]]:
         with self.lock:
             processes = self.batch.processes if self.batch else ()
             fd = self.latest_fd
+            details = self.latest_details
+        if query:
+            needle = query.strip().lower()
+            processes = tuple(
+                item for item in processes
+                if needle in item.raw.comm.lower() or needle == str(item.raw.pid)
+            )
         values = {"cpu": lambda x: x.cpu_pct, "rss": lambda x: x.raw.rss_kib,
                   "delay": lambda x: x.run_delay_pct, "fd": lambda x: fd.get(x.identity)}
         key = values[sort]
         ranked = sorted(processes, key=lambda item: (key(item) is None, -(key(item) or 0), item.raw.pid))
-        return [{"pid": item.raw.pid, "ppid": item.raw.ppid, "comm": item.raw.comm,
-                 "state": item.raw.state, "start_ticks": item.raw.start_ticks,
-                 "cpu_pct": item.cpu_pct, "rss_kib": item.raw.rss_kib,
-                 "run_delay_pct": item.run_delay_pct,
-                 "fd_count": fd.get(item.identity)}
-                for item in ranked[:limit]]
+        return [{
+            "pid": item.raw.pid, "ppid": item.raw.ppid, "comm": item.raw.comm,
+            "state": item.raw.state, "start_ticks": item.raw.start_ticks,
+            "cpu_pct": item.cpu_pct, "rss_kib": item.raw.rss_kib,
+            "anon_kib": details[item.identity].anon_kib if item.identity in details else None,
+            "run_delay_pct": item.run_delay_pct,
+            "fd_count": fd.get(item.identity),
+        } for item in ranked[:limit]]
+
+    def process_detail(self, pid: int) -> dict[str, Any] | None:
+        with self.lock:
+            processes = self.batch.processes if self.batch else ()
+            cached_details = self.latest_details
+        target = next((item for item in processes if item.raw.pid == pid), None)
+        if target is None:
+            return None
+        details = target.details or cached_details.get(target.identity)
+        snap: dict[str, Any] = {}
+        if self.mode == "live":
+            live_details = read_details(self.proc, target.raw)
+            if live_details is not None:
+                details = live_details
+                target = replace(target, details=live_details)
+            snap = snapshot(processes, pid, self.proc, self.cgroup)
+        return {
+            "pid": target.raw.pid,
+            "ppid": target.raw.ppid,
+            "comm": target.raw.comm,
+            "state": target.raw.state,
+            "start_ticks": target.raw.start_ticks,
+            "cpu_pct": target.cpu_pct,
+            "cpu_source": target.cpu_source,
+            "run_delay_pct": target.run_delay_pct,
+            "rss_kib": target.raw.rss_kib,
+            "details": asdict(details) if details else None,
+            "snapshot": snap,
+        }
