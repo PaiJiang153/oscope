@@ -1,0 +1,5 @@
+stage,rounds,procs,avg_ms,share_pct
+collector_procfs,30,400,25.973,93.4
+detector_rules,30,400,0.478,1.7
+store_sqlite_wal,30,400,1.366,4.9
+total_per_round,30,400,27.817,100.0

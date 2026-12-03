@@ -70,8 +70,9 @@ def main() -> None:
         parser.error("interval 必须在 0.05–60 秒")
     if platform.system() != "Linux":
         parser.error("实时开销测试需在 Linux 上运行")
-    from urllib.request import urlopen
+    from urllib.request import ProxyHandler, build_opener
 
+    opener = build_opener(ProxyHandler({}))
     with tempfile.TemporaryDirectory(prefix="oscope-bench-") as temp:
         process = subprocess.Popen([sys.executable, "-m", "oscope", "run", "--port", str(args.port),
                                     "--interval", str(args.interval),
@@ -81,7 +82,7 @@ def main() -> None:
                 if process.poll() is not None:
                     raise RuntimeError("OScope 提前退出")
                 try:
-                    with urlopen(f"http://127.0.0.1:{args.port}/api/health", timeout=1) as response:
+                    with opener.open(f"http://127.0.0.1:{args.port}/api/health", timeout=1) as response:
                         if response.status == 200:
                             break
                 except OSError:

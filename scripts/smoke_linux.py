@@ -35,7 +35,7 @@ def wait_for(port: int, path: str, ready, seconds: int) -> dict | list:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--labs", action="store_true")
-    parser.add_argument("--lab-name", choices=("mem_leak", "fork_bomb", "io_jitter"),
+    parser.add_argument("--lab-name", choices=("mem_leak", "fork_bomb", "io_jitter", "fd_leak", "cpu_starvation"),
                         help="只验收指定实验")
     parser.add_argument("--allow-io-unavailable", action="store_true",
                         help="验收没有 I/O 控制器时能否安全拒绝实验")
