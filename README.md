@@ -6,6 +6,8 @@
 
 本项目面向 **2026 全国大学生计算机系统能力大赛 · 操作系统设计赛（华东区域赛 · OS 应用开发方向）**，全栈纯 Python 实现，零外部数据库/消息队列/Node 构建链，静态图表本地离线加载，一条命令即可在 openEuler 24.03 LTS 与 Ubuntu 22.04 上运行完整闭环。
 
+![OScope 在 openEuler 24.03 LTS 上的实机观测与证据归因面板](docs/panel-openeuler.png)
+
 ---
 
 ## 核心亮点
