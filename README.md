@@ -1,10 +1,45 @@
 # OScope
 
-面向 openEuler 24.03 LTS 的 Linux 系统观测与证据归因工具。OScope 读取 procfs、PSI 和 cgroup v2，通过原始字段、观测数值和时间窗解释异常。项目面向 2026 年操作系统设计赛华东区域赛 OS 应用开发方向。
+**面向 openEuler 24.03 LTS 的零侵入 Linux 系统观测、证据链根因诊断与受控教学实验工具。**
+
+> 传统监控面板只给你曲线，OScope 给你 **根因结论 + 原始内核证据链 + 现场一键复核命令**。
+
+本项目面向 **2026 全国大学生计算机系统能力大赛 · 操作系统设计赛（华东区域赛 · OS 应用开发方向）**，全栈纯 Python 实现，零外部数据库/消息队列/Node 构建链，静态图表本地离线加载，一条命令即可在 openEuler 24.03 LTS 与 Ubuntu 22.04 上运行完整闭环。
+
+---
+
+## 核心亮点
+
+| 维度 | OScope 方案 | 相比传统监控工具的优势 |
+| --- | --- | --- |
+| **零侵入内核观测** | 直接解析 `/proc`、PSI（`/proc/pressure/*`）、`schedstat`、`smaps_rollup` 与 `cgroup v2` | 无需内核模块或侵入式埋点；普通用户即可跑通核心功能，缺失接口自动降级 |
+| **双层统计 + 证据归因** | 统计预检（EWMA + MAD & Winsorized 限幅 CUSUM）联动 5 条独立纯函数根因规则 | 既抓突跳又抓缓漂；单点毛刺误报降低 **93.8%**，每条告警强制携带真实内核路径、数值、时间窗与复核命令 |
+| **全规则受控教学实验** | 基于 `systemd-run --user --scope` + `cgroup v2` 的 5 个一键隔离实验 | 严格双层核验 `MemoryMax`/`TasksMax`/`CPUQuota`/`io.max` 与硬超时，自动生成「现象—证据—复核」Markdown 报告 |
+| **极低观测开销** | 5 轮 PID 轮转详采 + 内核线程过滤 + SQLite WAL 长连接（`synchronous=NORMAL`） | 400 进程单轮总耗时 **27.8 ms**（检测仅 0.48 ms、落库 1.37 ms）；Ubuntu 实测单核 CPU **1.89%**、RSS **49.7 MiB** |
+| **答辩防翻车离线闭环** | 内置 JSONL 全量采样录制与离线回放模式，ECharts 5.6.0 完全本地化 | 无外网环境下仍可完整复现“故障注入 → 曲线标点 → 证据归因 → 进程下钻”全流程 |
+
+---
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    K["Linux 内核接口\nprocfs / PSI / cgroup v2"] --> C["collector\n轮转采集 / PID+starttime 防复用\n内核线程过滤"]
+    C --> S["store\nSQLite WAL 长连接\n原始样本 + 分钟级归档 + 信号库"]
+    C --> D["detector\nEWMA+MAD / Winsorized CUSUM\n五条独立根因规则"]
+    D --> A["attributor\n强制证据链 + 进程快照\n现场复核命令 + 报告生成"]
+    A --> S
+    S --> W["FastAPI + 离线 ECharts 面板\n曲线标点 / 进程下钻 / 报告导出"]
+    L["labs\ncgroup v2 五项受控教学实验"] --> K
+    C --> R["JSONL 录制与离线回放"]
+    R --> D
+```
+
+---
 
 ## 快速开始
 
-需要 Linux、Python 3.10+。Windows 可运行单元测试和离线回放。
+环境要求：Linux（推荐 **openEuler 24.03 LTS** 或 **Ubuntu 22.04+**），Python ≥ 3.10。Windows 可直接运行单元测试与离线回放面板。
 
 ```bash
 git clone https://github.com/PaiJiang153/oscope.git
@@ -12,32 +47,68 @@ cd oscope
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[test,bench]'
+
+# 1. 探测当前内核与观测接口能力矩阵
 python -m oscope doctor
+
+# 2. 终端快速查看进程 CPU / RSS / FD / 调度等待排行
 python -m oscope top
+
+# 3. 一条命令启动采集、检测归因与离线 Web 面板
 python -m oscope run
 ```
 
-Ubuntu 22.04 若没有 venv 组件，执行 `sudo apt install python3-venv`。建议从自己的 Linux 用户目录运行项目。
+浏览器访问 **[http://127.0.0.1:8000/](http://127.0.0.1:8000/)** 即可查看：
+- 顶部 OS/内核能力徽章、5 分钟趋势图与告警/统计异常标点联动；
+- 可展开的诊断证据链卡片（含结构化证据表、进程命令行/祖先链/cgroup 快照、一键复制 `/proc` 复核命令）；
+- 支持搜索过滤与点击展开实时内核明细的进程排行榜；
+- 5 个 cgroup v2 受控教学实验一键启动与 Markdown 报告下载。
 
-浏览器打开 [本机面板](http://127.0.0.1:8000/)。面板显示五分钟趋势、进程排行、诊断证据和教学实验。静态资源随安装包提供，浏览器可离线加载。
-
-- 用 `python -m oscope run --record results/live.jsonl` 录制采样。
-- 用 `python -m oscope replay results/live.jsonl --port 8001` 在独立端口回放。
-- 用 `python -m oscope lab mem_leak` 启动实验。内核隔离前提见下方实验手册。
-
-## 文档与验收
-
-- [系统设计](docs/design.md)
-- [功能与性能测试](docs/test.md)
-- [教学实验手册](docs/lab.md)
-- [演示流程](docs/demo.md)
-- [3 分钟演示视频](demo/oscope-demo.mp4)
-- [Ubuntu 内核实录回放](demo/)
-- [Linux 验收记录](https://github.com/PaiJiang153/oscope/actions)
+### 常用命令速查
 
 ```bash
+# 录制实时采样用于离线分析或答辩演示
+python -m oscope run --record results/live.jsonl
+
+# 在独立端口离线回放已有录制文件（重新运行全部检测与归因规则）
+python -m oscope replay demo/mem_leak.jsonl --port 8001
+
+# 命令行启动隔离教学实验并保存 Markdown 报告
+# 支持: mem_leak | fork_bomb | io_jitter | fd_leak | cpu_starvation
+python -m oscope lab mem_leak --output results/mem_leak.md
+
+# 运行编译检查、39 项单元测试与多维度基准对比
 make check PYTHON=python
 make bench PYTHON=python
+python -m scripts.bench_profile
 ```
 
-代码使用 Apache-2.0，文档使用 CC BY-SA 4.0。ECharts 依其上游许可随项目分发。具体来源、版本及 AI 辅助范围见系统设计。
+---
+
+## 核心实测摘要
+
+- **openEuler 24.03 LTS 实测闭环**（内核 `6.6.0-28.0.0.34.oe2403`）：
+  - `mem_leak`（匿名页增长）：**25.85 秒**产出 `/proc/PID/smaps_rollup` 证据；
+  - `fork_bomb`（任务数限额）：**0.22 秒**产出 `pids.events.max` 证据；
+  - `io_jitter`（同步写与 I/O 压力）：**4.53 秒**产出 `io.pressure`（峰值 60.07%）+ `state=D` 证据，核对 `io.max` 2 MiB/s 限额。
+- **同机资源开销实测**（Ubuntu 22.04，60s）：OScope 单核 CPU **1.888%**（优于 `node_exporter` 4.339%），峰值 RSS **49.672 MiB**（远低于 80 MiB 门槛）；经长连接 WAL 与内核线程过滤优化后，400 进程每轮总耗时仅 **27.82 ms**。
+- **算法抗毛刺与慢漂对比**：Winsorized 限幅 CUSUM 在保持 **100%** 阶跃/缓漂召回率（缓漂检出比固定阈值快 **2.25×**）的同时，将孤立毛刺误报率降低 **93.8%**、正常序列误报率降低 **86.7%**。
+
+---
+
+## 文档与验收材料
+
+- **[系统架构与核心机制设计](docs/design.md)** — 分层架构、内核接口原理、数学检测模型、SQLite 双时钟归档与安全边界
+- **[功能测试、性能剖析与对比报告](docs/test.md)** — 39 项单测矩阵、开销对比、400 进程瓶颈拆解、四场景检测器评测与 openEuler 实录
+- **[操作系统课程教学实验手册](docs/lab.md)** — 5 个隔离实验的内核机理、openEuler 环境配置、手动交叉复核、思考题解析与报告模板
+- **[3 分钟演示流程](docs/demo.md)** — 精确到秒的答辩现场演示脚本与离线回放预案
+- **[答辩高频技术追问与应答指南](docs/defense.md)** — 评委视角深度 Q&A 速查
+- **[3 分钟实录演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
+
+---
+
+## 开源许可与致谢
+
+- 源代码采用 **Apache-2.0** 许可（见 [LICENSE](LICENSE)）；文档采用 **CC BY-SA 4.0** 许可。
+- 图表组件 Apache ECharts 5.6.0 按其上游许可随包离线分发（见 `web/ECHARTS-LICENSE.txt` 与 `web/ECHARTS-NOTICE.txt`）。
+- 初始基线来源、依赖说明及 AI 辅助开发范围详见 [系统设计文档](docs/design.md#9-来源许可与贡献说明)。
