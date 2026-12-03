@@ -107,6 +107,7 @@ python -m scripts.bench_profile
 - **[功能测试、性能剖析与对比报告](docs/test.md)** — 39 项单测矩阵、开销对比、400 进程瓶颈拆解、四场景检测器评测与 openEuler 实录
 - **[操作系统课程教学实验手册](docs/lab.md)** — 5 个隔离实验的内核机理、openEuler 环境配置、手动交叉复核、思考题解析与报告模板
 - **[3 分钟演示流程](docs/demo.md)** — 精确到秒的答辩现场演示脚本与离线回放预案
+- **[答辩汇报 PPT（12 页含图表与演讲备注）](docs/OScope-答辩汇报.pptx)** — 覆盖架构、算法、实测对比、openEuler 实机演示与合规披露
 - **[答辩高频技术追问与应答指南](docs/defense.md)** — 评委视角深度 Q&A 速查
 - **[AI 辅助使用声明与交互记录](docs/ai-usage.md)** — 依据赛事章程第八条披露的 AI 工具、模型、辅助范围与协作摘要
 - **[3 分钟实录演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
