@@ -15,7 +15,7 @@
 | 维度 | OScope 方案 | 相比传统监控工具的优势 |
 | --- | --- | --- |
 | **零侵入内核观测** | 直接解析 `/proc`、PSI（`/proc/pressure/*`）、`schedstat`、`smaps_rollup` 与 `cgroup v2` | 无需内核模块或侵入式埋点；普通用户即可跑通核心功能，缺失接口自动降级 |
-| **双层统计 + 证据归因** | 统计预检（EWMA + MAD & Winsorized 限幅 CUSUM）联动 5 条独立纯函数根因规则 | 既抓突跳又抓缓漂；单点毛刺误报降低 **93.8%**，每条告警强制携带真实内核路径、数值、时间窗与复核命令 |
+| **双层统计 + 证据归因** | 统计预检（EWMA + MAD & Winsorized 限幅 CUSUM）联动 5 条独立纯函数根因规则 | 既抓突跳又抓缓漂；同分母下毛刺误报较经典 CUSUM 降低 **95.4%**（413→19 / 9,500），每条告警强制携带真实内核路径、数值、时间窗与复核命令 |
 | **全规则受控教学实验** | 基于 `systemd-run --user --scope` + `cgroup v2` 的 5 个一键隔离实验 | 严格双层核验 `MemoryMax`/`TasksMax`/`CPUQuota`/`io.max` 与硬超时，自动生成「现象—证据—复核」Markdown 报告 |
 | **极低观测开销** | `stat` 第 24 列直算 RSS（免读 `status`）+ 内核线程/跨用户跳过 + SQLite WAL 长连接 | **openEuler 24.03 LTS (KVM)** 60s 实测单核 CPU **1.94%**、RSS **52.59 MiB**；400 进程单轮总耗时 **23.3 ms** |
 | **一键留证与离线回放** | 内置 `GET /api/export` 完整 Markdown 排障快照导出 + JSONL 录制回放 + 本地 ECharts 5.6.0 | 无外网环境下仍可完整复现“故障注入 → 曲线标点 → 证据归因 → 进程下钻 → 报告导出”全流程 |
@@ -79,10 +79,11 @@ python -m oscope replay demo/mem_leak.jsonl --port 8001
 # 支持: mem_leak | fork_bomb | io_jitter | fd_leak | cpu_starvation
 python -m oscope lab mem_leak --output results/mem_leak.md
 
-# 运行编译检查、39 项单元测试与多维度基准对比
+# 运行编译检查、40 项单元测试与多维度基准对比
 make check PYTHON=python
 make bench PYTHON=python
 python -m scripts.bench_profile
+python -m scripts.bench_diagnosis
 ```
 
 ---
@@ -90,21 +91,21 @@ python -m scripts.bench_profile
 ## 核心实测摘要
 
 - **openEuler 24.03 LTS（4 vCPU KVM，内核 `6.6.0-28.0.0.34.oe2403.x86_64`）全五项实测大满贯**：
-  - **自身资源开销（60s）**：平均单核 CPU **`1.94%`**（< 5% 门槛），峰值 RSS **`52.59 MiB`**（< 80 MiB 门槛）；39 项单元测试 **100% 通过**；
-  - **`mem_leak`（匿名内存增长）**：**25.6 秒**产出 `/proc/PID/smaps_rollup` 证据（`Anonymous` 净增 50.2 MiB，斜率 120.4 MiB/min）；
+  - **自身资源开销（60.32s 独立测量）**：平均单核 CPU **`1.94%`**（< 5% 门槛），峰值 RSS **`52.59 MiB`**（< 80 MiB 门槛）；40 项单元测试 **100% 通过**；
+  - **`mem_leak`（匿名内存增长）**：**25.6 秒**产出 `/proc/PID/smaps_rollup` 证据（`Anonymous` 净增 50.2 MiB，斜率 120.4 MiB/min，教学 25s 窗）；
   - **`fork_bomb`（任务数限额）**：**0.7 秒**产出 `pids.events.max` 触顶证据；
   - **`io_jitter`（同步写与 I/O 压力）**：**4.6 秒**产出组内 `io.pressure`（峰值 **71.36%**）+ `state=D` 100% 证据，核对 `io.max` 2 MiB/s 限额；
   - **`fd_leak`（管道描述符泄漏）**：**15.8 秒**产出 `/proc/PID/fd` 证据（`pipe` 占比 **96%**，FD 从 7 增至 83，斜率 299.7/min）；
-  - **`cpu_starvation`（CPU 调度争抢）**：**3.7 秒**产出 `/proc/PID/schedstat` 证据（`run_delay` 占 wall **81.8%**，实际 `on-CPU` 仅 **12.9%**）。
-- **同机工具与高进程开销对比**：Ubuntu 22.04 60s 同机对比 OScope CPU **1.888%**（优于 `node_exporter` 4.339%）；400 进程剖析单轮仅 **23.33 ms**；563 进程重载桌面机经 `stat` 直算 RSS 与权限跳过优化后，单轮采集由 118 ms 降至 **23–33 ms**（CPU **2.1%–2.6%**）。
-- **算法抗毛刺与慢漂对比**：Winsorized 限幅 CUSUM 在保持 **100%** 阶跃/缓漂召回率（缓漂检出比固定阈值快 **2.25×**）的同时，将孤立毛刺误报率降低 **93.8%**、正常序列误报率降低 **86.7%**。
+  - **`cpu_starvation`（CPU 调度争抢）**：**3.7 秒**产出 `/proc/PID/schedstat` 证据（同一 2s 窗内等待 **82.16%**、在核 **10.05%**）。
+- **同机工具与高进程开销对比**：Ubuntu 22.04 60.39s 同机相对开销：OScope **1.888%**（49.67 MiB）、`node_exporter` 4.339%（21.22 MiB）、`Netdata` 1.076%（47.97 MiB）；400 进程 30 轮剖析单轮均值 **23.332 ms**（采集 21.263 ms / 91.1%）；563 进程重载桌面机单轮采集由 118.2 ms 降至 **23.2–33.1 ms**（CPU **2.1%–2.6%**）。
+- **同分母算法对照与 25 次正负例诊断评测**：固定种子 100 次试验、同分母 `9,500` 负样本点下，Winsorized 限幅 CUSUM 将毛刺误报由经典 CUSUM 的 `413/9,500` 降至 **`19/9,500`（-95.4%）**、正常误报由 `129/9,500` 降至 **`16/9,500`（-87.6%）**，缓漂首检 `18.0s` 较固定阈值 `40.5s` 快 **2.25×**；5 类场景 × 5 次 = 25 次正负例引擎评测正例 **`10/10`** 命中、负例（含正常高计算与内存涨后回落）**`0/15` 零误报**（另附 [双人盲测记录表](docs/measurements/blind-test-sheet.md)）。
 
 ---
 
 ## 文档与验收材料
 
 - **[系统架构与核心机制设计](docs/design.md)** — 分层架构、内核接口原理、数学检测模型、SQLite 双时钟归档与安全边界
-- **[功能测试、性能剖析与对比报告](docs/test.md)** — 39 项单测矩阵、开销对比、400 进程瓶颈拆解、四场景检测器评测与 openEuler 实录
+- **[功能测试、性能剖析与对比报告](docs/test.md)** — 40 项单测矩阵、开销对比、400 进程瓶颈拆解、同分母检测器评测、25 次正负例评测与 openEuler 实录
 - **[操作系统课程教学实验手册](docs/lab.md)** — 5 个隔离实验的内核机理、openEuler 环境配置、手动交叉复核、思考题解析与报告模板
 - **[3 分钟演示流程](docs/demo.md)** — 精确到秒的答辩现场演示脚本与离线回放预案
 - **[答辩汇报 PPT（12 页含图表与演讲备注）](docs/OScope-答辩汇报.pptx)** — 覆盖架构、算法、实测对比、openEuler 实机演示与合规披露
