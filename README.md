@@ -69,7 +69,7 @@ python -m oscope run
 ### 常用命令速查
 
 ```bash
-# 录制实时采样用于离线分析或答辩演示
+# 录制实时采样用于离线分析或回放复现
 python -m oscope run --record results/live.jsonl
 
 # 在独立端口离线回放已有录制文件（重新运行全部检测与归因规则）
@@ -90,7 +90,7 @@ python -m scripts.bench_diagnosis
 
 ## 核心实测摘要
 
-- **openEuler 24.03 LTS（4 vCPU KVM，内核 `6.6.0-28.0.0.34.oe2403.x86_64`）全五项实测大满贯**：
+- **openEuler 24.03 LTS（4 vCPU KVM，内核 `6.6.0-28.0.0.34.oe2403.x86_64`）实测结果**：
   - **自身资源开销（60.32s 独立测量）**：平均单核 CPU **`1.94%`**（< 5% 门槛），峰值 RSS **`52.59 MiB`**（< 80 MiB 门槛）；40 项单元测试 **100% 通过**；
   - **`mem_leak`（匿名内存增长）**：**25.6 秒**产出 `/proc/PID/smaps_rollup` 证据（`Anonymous` 净增 50.2 MiB，斜率 120.4 MiB/min，教学 25s 窗）；
   - **`fork_bomb`（任务数限额）**：**0.7 秒**产出 `pids.events.max` 触顶证据；
@@ -104,14 +104,14 @@ python -m scripts.bench_diagnosis
 
 ## 文档与验收材料
 
-- **[系统架构与核心机制设计](docs/design.md)** — 分层架构、内核接口原理、数学检测模型、SQLite 双时钟归档与安全边界
-- **[功能测试、性能剖析与对比报告](docs/test.md)** — 40 项单测矩阵、开销对比、400 进程瓶颈拆解、同分母检测器评测、25 次正负例评测与 openEuler 实录
-- **[操作系统课程教学实验手册](docs/lab.md)** — 5 个隔离实验的内核机理、openEuler 环境配置、手动交叉复核、思考题解析与报告模板
-- **[3 分钟演示流程](docs/demo.md)** — 精确到秒的答辩现场演示脚本与离线回放预案
-- **[答辩汇报 PPT（12 页含图表与演讲备注）](docs/OScope-答辩汇报.pptx)** — 覆盖架构、算法、实测对比、openEuler 实机演示与合规披露
-- **[答辩高频技术追问与应答指南](docs/defense.md)** — 评委视角深度 Q&A 速查
-- **[AI 辅助使用声明与交互记录](docs/ai-usage.md)** — 依据赛事章程第八条披露的 AI 工具、模型、辅助范围与协作摘要
-- **[3 分钟实录演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
+- **[系统架构与核心设计](docs/design.md)** — 分层架构、内核接口机理、统计检测与归因模型、SQLite 双时钟归档与安全边界
+- **[功能测试与性能评测](docs/test.md)** — 40 项单测矩阵、开销对比、400 进程耗时剖析、同分母检测器评测、25 次正负例评测与 openEuler 实测记录
+- **[操作系统课程实验手册](docs/lab.md)** — 5 个受控隔离实验的内核原理、openEuler 配置、手动交叉复核命令、课堂探究任务与实验报告模板
+- **[端到端功能演示指南](docs/demo.md)** — 功能演示路径、原始计数手算复核步骤与离线回放命令
+- **[技术常见问题（FAQ）](docs/faq.md)** — 采样机制、算法选型、隔离边界与工程实现说明
+- **[项目介绍演示文稿](docs/OScope-项目介绍.pptx)** — 系统架构、算法与性能对比及实机演示概览
+- **[AI 辅助工具使用说明](docs/ai-usage.md)** — 工具模型、使用场景与人工复核记录
+- **[实机演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
 
 ---
 

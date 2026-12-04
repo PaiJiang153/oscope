@@ -46,7 +46,7 @@ openEuler 24.03 LTS 官方 x86_64 云镜像默认挂载 cgroup v1 且关闭 PSI�
 
 ---
 
-## 2. 安全隔离护栏（为什么不会打爆宿主机）
+## 2. 安全隔离约束（防止资源耗尽）
 
 所有实验均通过 `systemd-run --user --scope` 运行在独立的 `oscope-lab-<id>.scope` 中，并在真正分配资源前执行**双层内核上限核验**：
 
@@ -106,7 +106,7 @@ python -m oscope lab cpu_starvation --output results/cpu_starvation.md
   ```
 - **思考题**：
   1. `pids.current` 与 `pids.events` 中的 `max` 有何本质区别？
-     > *参考解析*：`pids.current` 是当前瞬时存活任务数（子进程退出即下降），容易在轮询间隙被漏看；`pids.events.max` 是内核维护的累计触顶计数器，只要发生过一次 `fork()` 被拒（`EAGAIN`）就会永久递增，是事后归因的铁证。
+     > *参考解析*：`pids.current` 是当前瞬时存活任务数（子进程退出即下降），容易在轮询间隙被漏看；`pids.events.max` 是内核维护的累计触顶计数器，只要发生过一次 `fork()` 被拒（`EAGAIN`）就会永久递增，可作为事后归因的直接依据。
 
 ---
 

@@ -15,7 +15,7 @@
 | 采集与存储优化 | 辅助编写 `/proc/PID/stat` 第 24 列 RSS 解析、内核线程与跨用户详采跳过、SQLite WAL 长连接及范围索引归档代码 | 在 `/proc/self/stat` 交叉核对 RSS 字段；在 400 进程剖析（23.3 ms/轮）与 563 进程实机（CPU 2.1%–2.6%）复测通过 |
 | 检测算法与规则完善 | 辅助实现 Winsorized 限幅 CUSUM、内存泄漏 GC 回撤容忍判据、四类 FD 归因及短窗 `cpu_starvation` 规则 | 固定种子同分母（9,500 负样本点）5 检测器基准验证（毛刺误报由经典 CUSUM 的 413 降至 19，缓漂召回 100%）与 25 次正负例评测（10/10 TP、0/15 FP） |
 | 教学实验与接口扩展 | 辅助编写 `fd_leak`、`cpu_starvation` 隔离实验负载、`/api/processes/{pid}` 与 `/api/export` 接口及前端离线交互 | 在 openEuler 24.03 LTS KVM 虚拟机上运行 5/5 隔离实验，全部产出真实内核证据报告 |
-| 测试与文档整理 | 辅助扩充单元测试至 40 项、整理架构/测试/实验手册及答辩说明文档 | 执行 `make check`（40/40 通过）、`smoke_linux`、`bench_overhead`（openEuler KVM 1.94% CPU）全量验收 |
+| 测试与文档整理 | 辅助扩充单元测试至 40 项、整理架构/测试/实验手册及技术 FAQ 与演示说明文档 | 执行 `make check`（40/40 通过）、`smoke_linux`、`bench_overhead`（openEuler KVM 1.94% CPU）全量验收 |
 
 ## 3. 关键技术协作与纠偏记录
 
