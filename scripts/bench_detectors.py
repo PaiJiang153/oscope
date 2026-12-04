@@ -1,14 +1,24 @@
-"""固定种子的多场景检测器对比。注入序列仅用于统计算法对照测试。"""
+"""固定种子的多场景检测器对比。所有检测器在同一序列与同一评估起点(分母)下公平对照。"""
 import argparse
 import csv
+import math
 import random
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from statistics import median
 
 from oscope.config import DEFAULT
 from oscope.detector.cusum import CUSUM
 from oscope.detector.ewma import EWMA
+
+CLASSIC_CUSUM_CFG = replace(
+    DEFAULT,
+    baseline_points=30,
+    cusum_k=0.5,
+    cusum_h=5.0,
+    cusum_clip=math.inf,
+)
 
 
 def sequences(seed: int, trials: int, scenario: str) -> list[list[float]]:
@@ -51,9 +61,11 @@ def compare(trials: int, seed: int) -> list[dict[str, str | int | float]]:
     factories = {
         "threshold": threshold,
         "ewma": lambda: EWMA(DEFAULT).update,
+        "classic_cusum": lambda: CUSUM(CLASSIC_CUSUM_CFG).update,
         "cusum": lambda: CUSUM(DEFAULT).update,
         "hybrid": hybrid,
     }
+    eval_start = DEFAULT.baseline_points
     output = []
     for scenario in ("step", "drift", "spike", "normal"):
         inputs = sequences(seed, trials, scenario)
@@ -69,7 +81,7 @@ def compare(trials: int, seed: int) -> list[dict[str, str | int | float]]:
                     fault = index >= 80 and has_fault
                     if fault and triggered and first is None:
                         first = index - 80
-                    if not fault and index >= DEFAULT.baseline_points:
+                    if not fault and index >= eval_start:
                         negatives += 1
                         false_alarms += int(triggered)
                 if first is not None:

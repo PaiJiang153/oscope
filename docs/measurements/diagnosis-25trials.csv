@@ -1,0 +1,26 @@
+trial_id,scenario,window_mode,expected_label,pid,trigger_ts,predicted_label,outcome,delay_s,evidence_path,verify_cmd
+T01,idle,default,none,3001,5.0,none,TN,,,
+T02,idle,default,none,3002,5.0,none,TN,,,
+T03,idle,default,none,3003,5.0,none,TN,,,
+T04,idle,default,none,3004,5.0,none,TN,,,
+T05,idle,default,none,3005,5.0,none,TN,,,
+T06,normal_compute,default,none,3006,5.0,none,TN,,,
+T07,normal_compute,default,none,3007,5.0,none,TN,,,
+T08,normal_compute,default,none,3008,5.0,none,TN,,,
+T09,normal_compute,default,none,3009,5.0,none,TN,,,
+T10,normal_compute,default,none,3010,5.0,none,TN,,,
+T11,normal_mem_burst,default,none,3011,5.0,none,TN,,,
+T12,normal_mem_burst,default,none,3012,5.0,none,TN,,,
+T13,normal_mem_burst,default,none,3013,5.0,none,TN,,,
+T14,normal_mem_burst,default,none,3014,5.0,none,TN,,,
+T15,normal_mem_burst,default,none,3015,5.0,none,TN,,,
+T16,cpu_starvation,default,cpu_starvation,3016,5.0,cpu_starvation,TP,7.0,/proc/3016/schedstat,cat /proc/3016/schedstat
+T17,cpu_starvation,default,cpu_starvation,3017,5.0,cpu_starvation,TP,7.0,/proc/3017/schedstat,cat /proc/3017/schedstat
+T18,cpu_starvation,default,cpu_starvation,3018,5.0,cpu_starvation,TP,7.0,/proc/3018/schedstat,cat /proc/3018/schedstat
+T19,cpu_starvation,default,cpu_starvation,3019,5.0,cpu_starvation,TP,7.0,/proc/3019/schedstat,cat /proc/3019/schedstat
+T20,cpu_starvation,default,cpu_starvation,3020,5.0,cpu_starvation,TP,7.0,/proc/3020/schedstat,cat /proc/3020/schedstat
+T21,memory_leak_lab,lab_25s,memory_leak,3021,5.0,memory_leak,TP,20.0,/proc/3021/smaps_rollup,grep -E '^(Rss|Pss|Anonymous):' /proc/3021/smaps_rollup
+T22,memory_leak_lab,lab_25s,memory_leak,3022,5.0,memory_leak,TP,20.0,/proc/3022/smaps_rollup,grep -E '^(Rss|Pss|Anonymous):' /proc/3022/smaps_rollup
+T23,memory_leak_lab,lab_25s,memory_leak,3023,5.0,memory_leak,TP,20.0,/proc/3023/smaps_rollup,grep -E '^(Rss|Pss|Anonymous):' /proc/3023/smaps_rollup
+T24,memory_leak_lab,lab_25s,memory_leak,3024,5.0,memory_leak,TP,20.0,/proc/3024/smaps_rollup,grep -E '^(Rss|Pss|Anonymous):' /proc/3024/smaps_rollup
+T25,memory_leak_lab,lab_25s,memory_leak,3025,5.0,memory_leak,TP,20.0,/proc/3025/smaps_rollup,grep -E '^(Rss|Pss|Anonymous):' /proc/3025/smaps_rollup

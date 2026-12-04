@@ -313,3 +313,22 @@ def test_replay_demo_recordings_produce_real_evidence(tmp_path: Path) -> None:
                 alarms.extend(runtime.ingest(b, obs))
         store.close()
         assert any(a.type == expected_type and a.evidence for a in alarms), (filename, alarms)
+
+
+def test_benchmark_scripts_are_deterministic_and_aligned() -> None:
+    from scripts.bench_detectors import compare as compare_detectors
+    from scripts.bench_diagnosis import run_suite, summarize
+
+    det_rows = compare_detectors(trials=20, seed=20261203)
+    # 同一场景下，全部 5 个检测器的负样本分母必须完全一致
+    for scenario in ("spike", "normal"):
+        denoms = {r["negative_points"] for r in det_rows if r["scenario"] == scenario}
+        assert len(denoms) == 1
+    detectors = {r["detector"] for r in det_rows}
+    assert {"threshold", "ewma", "classic_cusum", "cusum", "hybrid"} <= detectors
+
+    diag_rows = run_suite(repeats=5, seed=20261204)
+    stats = summarize(diag_rows)
+    assert stats["total"] == 25
+    assert stats["positive_correct"] == stats["positive_total"] == 10
+    assert stats["negative_false_positives"] == 0
