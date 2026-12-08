@@ -20,4 +20,5 @@ oscope replay demo/mem_leak.jsonl --port 8001
 完整 2 分 10 秒 openEuler 24.03 LTS 实机演示录像见：
 
 - 百度网盘：[oscope-demo.mp4](https://pan.baidu.com/s/10fwYJp2OD9gyZq_MICJ2xw?pwd=i8jh)（提取码：`i8jh`）
+- Google Drive：[oscope-demo.mp4](https://drive.google.com/file/d/1QeDxF6MbYQwO7IdB0RwPNo1e_GsHaPrR/view?usp=sharing)
 - 仓库内置文件：[demo/oscope-demo.mp4](../demo/oscope-demo.mp4)
