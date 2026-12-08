@@ -4,7 +4,17 @@
 
 > 传统监控面板只给你曲线，OScope 给你 **根因结论 + 原始内核证据链 + 现场一键复核命令**。
 
-本项目面向 **2026 全国大学生计算机系统能力大赛 · 操作系统设计赛（华东区域赛 · OS 应用开发方向）**，全栈纯 Python 实现，零外部数据库/消息队列/Node 构建链，静态图表本地离线加载，一条命令即可在 openEuler 24.03 LTS 与 Ubuntu 22.04 上运行完整闭环。
+## 赛题与项目信息
+
+| 字段 | 内容 |
+| --- | --- |
+| **项目名称** | OScope — 面向 openEuler 的零侵入系统观测、证据归因与受控教学实验工具 |
+| **选题方向** | OS应用开发 |
+| **题目内容** | 面向 openEuler 24.03 LTS 设计并实现零侵入 Linux 系统观测、基于 `/proc` / PSI / `schedstat` / `cgroup v2` 的多维根因证据归因与五项受控操作系统教学实验系统 |
+| **参赛高校与队伍** | 上海应用技术大学 · `π队`（队伍 ID：`T2026102599913640`） |
+| **项目演示视频** | [百度网盘下载 / 在线观看（oscope-demo.mp4）](https://pan.baidu.com/s/10fwYJp2OD9gyZq_MICJ2xw?pwd=i8jh)（提取码：`i8jh`） · 仓库内置录像 [demo/oscope-demo.mp4](demo/oscope-demo.mp4) |
+
+本项目面向 **2026 全国大学生计算机系统能力大赛 · 操作系统设计赛（华东区域赛 · OS应用开发方向）**，全栈纯 Python 实现，零外部数据库/消息队列/Node 构建链，静态图表本地离线加载，一条命令即可在 openEuler 24.03 LTS 与 Ubuntu 22.04 上运行完整闭环。
 
 ![OScope 在 openEuler 24.03 LTS 上的实机观测与证据归因面板](docs/panel-openeuler.png)
 
@@ -111,7 +121,7 @@ python -m scripts.bench_diagnosis
 - **[技术常见问题（FAQ）](docs/faq.md)** — 采样机制、算法选型、隔离边界与工程实现说明
 - **[项目介绍演示文稿](docs/OScope-项目介绍.pptx)** — 系统架构、算法与性能对比及实机演示概览
 - **[AI 辅助工具使用说明](docs/ai-usage.md)** — 工具模型、使用场景与人工复核记录
-- **[实机演示视频](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
+- **[实机演示视频（百度网盘）](https://pan.baidu.com/s/10fwYJp2OD9gyZq_MICJ2xw?pwd=i8jh)**（提取码：`i8jh`） · **[仓库录像](demo/oscope-demo.mp4)** · **[公开回放样本](demo/)** · **[公开实测数据](docs/measurements/)** · **[GitHub Actions 验收记录](https://github.com/PaiJiang153/oscope/actions)**
 
 ---
 
